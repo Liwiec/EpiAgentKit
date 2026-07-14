@@ -24,6 +24,7 @@ from sync_user_configs import (
     REGISTERED_HOOK_SCRIPTS,
     SKILL_MANIFEST,
     hook_command,
+    load_inline_hook_groups,
     mirror_tree,
     sync_hook_config,
     sync_skills,
@@ -309,6 +310,7 @@ def main() -> int:
             "def atomic_copy_file(",
             "def mirror_tree(",
             "def sync_hook_config(",
+            "def sync_codex_inline_hook_config(",
             'hooks_dir / "run_hook.cmd"',
             "mirror_tree(skill, destination)",
             "include: set[str] | None",
@@ -664,7 +666,8 @@ def main() -> int:
             (platform_home / "hooks").mkdir(parents=True)
             config_path = platform_home / config_name
             config_path.write_text(
-                json.dumps({"model": "personal-model"}), encoding="utf-8"
+                json.dumps({"model": "personal-model"} if platform == ".claude" else {}),
+                encoding="utf-8",
             )
             config_path.with_name(f"{config_name}.epiclaude.bak").write_text(
                 "legacy backup\n", encoding="utf-8"
@@ -722,6 +725,8 @@ def main() -> int:
             "--yes",
             "--home",
             str(home),
+            "--codex-hook-layout",
+            "inline",
         ]
 
         before_dry_run = snapshot_tree(home)
@@ -806,18 +811,23 @@ def main() -> int:
                     + ", ".join(map(str, legacy))
                 )
 
-            for config_path in (home / ".claude/settings.json", home / ".codex/hooks.json"):
-                config = json.loads(config_path.read_text(encoding="utf-8"))
-                if config.get("model") != "personal-model":
-                    problems.append(
-                        f"dual-platform install self-test: personal config changed: {config_path}"
-                    )
-            codex_hooks = json.loads(
-                (home / ".codex/hooks.json").read_text(encoding="utf-8")
-            )
+            claude_config = home / ".claude/settings.json"
+            if json.loads(claude_config.read_text(encoding="utf-8")).get(
+                "model"
+            ) != "personal-model":
+                problems.append(
+                    f"dual-platform install self-test: personal config changed: {claude_config}"
+                )
+            if "model = 'personal-model'" not in codex_inline.read_text(
+                encoding="utf-8"
+            ):
+                problems.append(
+                    f"dual-platform install self-test: personal config changed: {codex_inline}"
+                )
+            codex_hooks = load_inline_hook_groups(codex_inline)
             codex_commands = [
                 handler.get("command", "")
-                for groups in codex_hooks.get("hooks", {}).values()
+                for groups in codex_hooks.values()
                 for group in groups
                 for handler in group.get("hooks", [])
                 if isinstance(handler, dict)
@@ -826,8 +836,13 @@ def main() -> int:
                 problems.append(
                     "hook conflict self-test: conflict was not deleted or custom hook was lost"
                 )
-            if "[[hooks." in codex_inline.read_text(encoding="utf-8"):
-                problems.append("hook conflict self-test: Codex inline hooks were not migrated")
+            if (home / ".codex/hooks.json").exists():
+                problems.append("hook layout self-test: hooks.json was not consolidated")
+            if not all(
+                name in " ".join(codex_commands)
+                for name in REGISTERED_HOOK_SCRIPTS
+            ):
+                problems.append("hook layout self-test: inline managed hooks are incomplete")
             reports = list((home / ".epiagentkit/hook-conflict-reports").glob("*/manifest.json"))
             if len(reports) != 1:
                 problems.append("hook conflict self-test: deletion report count is incorrect")

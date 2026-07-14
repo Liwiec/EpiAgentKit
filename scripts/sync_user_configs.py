@@ -26,9 +26,14 @@ from config_core import (
     active_manifest,
     csv_values,
     load_json,
+    resolve_codex_hook_layout,
     resolve_codex_skill_dirs,
 )
-from hook_conflicts import reconcile_hook_conflicts
+from hook_conflicts import (
+    inline_config_with_hooks,
+    load_inline_hook_groups,
+    reconcile_hook_conflicts,
+)
 from skill_conflicts import remove_skill_conflicts, scan_skill_conflicts
 
 CODEX_EXCLUDES = {"skill-creator"}
@@ -180,6 +185,17 @@ def atomic_write_json(path: Path, data: dict) -> None:
             json.dumps(data, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
+        os.replace(temporary, path)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".epi-{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        temporary.write_text(text, encoding="utf-8")
         os.replace(temporary, path)
     finally:
         if temporary.exists():
@@ -436,6 +452,38 @@ def remove_managed_hook_commands(config: dict) -> None:
         hooks[event] = retained_groups
 
 
+def merge_hook_groups(target: dict, additions: dict) -> None:
+    hooks = target.setdefault("hooks", {})
+    if not isinstance(hooks, dict):
+        raise ValueError("Existing 'hooks' setting must be a JSON object")
+    for event, groups in additions.items():
+        destination = hooks.setdefault(event, [])
+        if not isinstance(destination, list):
+            raise ValueError(f"Existing hooks.{event} setting must be a JSON array")
+        fingerprints = {
+            json.dumps(item, sort_keys=True, ensure_ascii=False) for item in destination
+        }
+        for group in groups:
+            fingerprint = json.dumps(group, sort_keys=True, ensure_ascii=False)
+            if fingerprint not in fingerprints:
+                destination.append(group)
+                fingerprints.add(fingerprint)
+
+
+def backup_config(path: Path, dry_run: bool) -> None:
+    backup = path.with_name(f"{path.name}.epiagentkit.bak")
+    legacy = path.with_name(f"{path.name}.epiclaude.bak")
+    if legacy.is_file() and not backup.exists():
+        print(f"RENAME {legacy} -> {backup}")
+        if not dry_run:
+            legacy.replace(backup)
+        return
+    if path.is_file() and not backup.exists():
+        print(f"BACKUP {path} -> {backup}")
+        if not dry_run:
+            atomic_copy_file(path, backup)
+
+
 def sync_hook_config(
     platform: str,
     config_path: Path,
@@ -454,13 +502,6 @@ def sync_hook_config(
     else:
         current = {}
 
-    backup = config_path.with_name(f"{config_path.name}.epiagentkit.bak")
-    legacy_backup = config_path.with_name(f"{config_path.name}.epiclaude.bak")
-    if legacy_backup.is_file() and not backup.exists():
-        print(f"RENAME {legacy_backup} -> {backup}")
-        if not dry_run:
-            legacy_backup.replace(backup)
-
     updated = json.loads(json.dumps(current))
     remove_managed_hook_commands(updated)
     generated = hook_groups(platform, hooks_dir, windows)
@@ -474,10 +515,59 @@ def sync_hook_config(
     print(f"MERGE  EpiAgentKit hooks -> {config_path}")
     if dry_run:
         return
-    if config_path.exists() and not backup.exists():
-        print(f"BACKUP {config_path} -> {backup}")
-        atomic_copy_file(config_path, backup)
+    backup_config(config_path, dry_run=False)
     atomic_write_json(config_path, updated)
+
+
+def sync_codex_inline_hook_config(
+    config_path: Path,
+    json_path: Path,
+    hooks_dir: Path,
+    dry_run: bool,
+    windows: bool | None = None,
+) -> None:
+    """Consolidate Codex hooks into config.toml for desktop trust prompts."""
+    original = (
+        config_path.read_text(encoding="utf-8-sig") if config_path.is_file() else ""
+    )
+    inline = load_inline_hook_groups(config_path)
+    json_config = load_json(json_path) if json_path.is_file() else {}
+    extra_keys = set(json_config) - {"hooks"}
+    if extra_keys:
+        raise ValueError(
+            f"Cannot remove {json_path}; unsupported keys: {', '.join(sorted(extra_keys))}"
+        )
+
+    combined = {"hooks": json.loads(json.dumps(inline))}
+    json_hooks = json_config.get("hooks", {})
+    if not isinstance(json_hooks, dict):
+        raise ValueError(f"Existing 'hooks' setting must be a JSON object: {json_path}")
+    merge_hook_groups(combined, json_hooks)
+    remove_managed_hook_commands(combined)
+    merge_hook_groups(combined, hook_groups("codex", hooks_dir, windows))
+    desired = combined["hooks"]
+
+    same_inline = json.dumps(inline, sort_keys=True) == json.dumps(
+        desired, sort_keys=True
+    )
+    remove_json = json_path.is_file()
+    if same_inline and not remove_json:
+        print(f"SKIP   {config_path} (inline hook config unchanged)")
+        return
+
+    if not same_inline:
+        print(f"MERGE  EpiAgentKit inline hooks -> {config_path}")
+    if remove_json:
+        print(f"REMOVE {json_path} (hooks consolidated into config.toml)")
+    if dry_run:
+        return
+    if not same_inline:
+        backup_config(config_path, dry_run=False)
+        updated = inline_config_with_hooks(config_path, original, desired)
+        atomic_write_text(config_path, updated)
+    if remove_json:
+        backup_config(json_path, dry_run=False)
+        json_path.unlink()
 
 
 def update_install_manifest(
@@ -487,6 +577,7 @@ def update_install_manifest(
     components: set[str],
     skill_dirs: list[Path],
     dry_run: bool,
+    codex_hook_layout: str = "json",
 ) -> None:
     path = platform_home / INSTALL_MANIFEST
     legacy_path = platform_home / LEGACY_INSTALL_MANIFEST
@@ -511,6 +602,13 @@ def update_install_manifest(
             for directory in skill_dirs
         ]
         installed_skills = set.intersection(*managed_sets) if managed_sets else set()
+    hook_config = current.get("hook_config")
+    if "hooks" in components or not isinstance(hook_config, str):
+        hook_config = (
+            "settings.json"
+            if platform == "claude"
+            else "config.toml" if codex_hook_layout == "inline" else "hooks.json"
+        )
     payload = {
         "schema": INSTALL_SCHEMA,
         "project": PROJECT_NAME,
@@ -520,7 +618,7 @@ def update_install_manifest(
         "skills": sorted(installed_skills),
         "skill_dirs": [str(path) for path in dict.fromkeys(installed_dirs)],
         "rule_file": "CLAUDE.md" if platform == "claude" else "AGENTS.md",
-        "hook_config": "settings.json" if platform == "claude" else "hooks.json",
+        "hook_config": hook_config,
     }
     atomic_write_json(path, payload)
     if legacy_path.is_file():
@@ -562,6 +660,11 @@ def parse_args(
         choices=("auto", "agents", "codex", "both"),
         default="auto",
     )
+    parser.add_argument(
+        "--codex-hook-layout",
+        choices=("auto", "inline", "json"),
+        default="auto",
+    )
     parser.add_argument("--skip-hooks", action="store_true")
     parser.add_argument("--prune-codex-bundled", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
@@ -574,6 +677,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> None:
     home = args.home.expanduser().resolve()
     claude_home = (args.claude_home or home / ".claude").expanduser().resolve()
     codex_home = (args.codex_home or home / ".codex").expanduser().resolve()
+    codex_hook_layout = resolve_codex_hook_layout(args.codex_hook_layout)
     if args.codex_layout in {"codex", "both"}:
         print(CODEX_COMPATIBILITY_WARNING)
     codex_skill_dirs = resolve_codex_skill_dirs(
@@ -699,6 +803,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> None:
                     root, codex_home / "skills", args.dry_run
                 )
         if "hooks" in components:
+            print(f"Codex hook layout: {codex_hook_layout}")
             reconcile_hook_conflicts(
                 platform="codex",
                 json_config=codex_home / "hooks.json",
@@ -707,14 +812,23 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> None:
                 home=home,
                 protected_names={item.name for item in (root / "hooks").iterdir()},
                 dry_run=args.dry_run,
+                target_layout=codex_hook_layout,
             )
             sync_hooks(root / "hooks", codex_home / "hooks", args.dry_run)
-            sync_hook_config(
-                "codex",
-                codex_home / "hooks.json",
-                codex_home / "hooks",
-                args.dry_run,
-            )
+            if codex_hook_layout == "inline":
+                sync_codex_inline_hook_config(
+                    codex_home / "config.toml",
+                    codex_home / "hooks.json",
+                    codex_home / "hooks",
+                    args.dry_run,
+                )
+            else:
+                sync_hook_config(
+                    "codex",
+                    codex_home / "hooks.json",
+                    codex_home / "hooks",
+                    args.dry_run,
+                )
         update_install_manifest(
             "codex",
             codex_home,
@@ -722,6 +836,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> None:
             components,
             codex_skill_dirs if "skills" in components else [],
             dry_run=args.dry_run,
+            codex_hook_layout=codex_hook_layout,
         )
 
     print("\nSync complete. Restart the client if changed skills are not visible.")

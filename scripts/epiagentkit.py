@@ -177,9 +177,14 @@ def check_platform(
     if "hooks" in components:
         hook_dir = platform_home / "hooks"
         record(tree_matches(root / "hooks", hook_dir), f"{platform}.hooks", str(hook_dir))
-        config_path = platform_home / ("settings.json" if platform == "claude" else "hooks.json")
+        default_config = "settings.json" if platform == "claude" else "hooks.json"
+        config_path = platform_home / str(manifest.get("hook_config", default_config))
         try:
-            config = load_json(config_path)
+            config = (
+                {"hooks": sync_user_configs.load_inline_hook_groups(config_path)}
+                if config_path.name == "config.toml"
+                else load_json(config_path)
+            )
             commands = [
                 str(hook.get("command", ""))
                 for groups in config.get("hooks", {}).values()

@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import sys
 from pathlib import Path
 
 
@@ -76,6 +79,28 @@ CODEX_COMPATIBILITY_WARNING = (
     "The default Codex custom-skill root is ~/.agents/skills; "
     "compatibility layouts can expose duplicate skills."
 )
+
+
+def codex_desktop_app_available(executable: str | None = None) -> bool:
+    """Detect an installed Codex desktop app without claiming an active surface."""
+    command = executable if executable is not None else shutil.which("codex") or ""
+    normalized = command.replace("\\", "/").lower()
+    if os.name == "nt":
+        return (
+            "windowsapps/openai.codex_" in normalized
+            and "/app/resources/codex" in normalized
+        )
+    if sys.platform == "darwin":
+        return ".app/contents/" in normalized or Path("/Applications/Codex.app").exists()
+    return False
+
+
+def resolve_codex_hook_layout(layout: str, executable: str | None = None) -> str:
+    if layout in {"inline", "json"}:
+        return layout
+    if layout != "auto":
+        raise ValueError(f"Unknown Codex hook layout: {layout}")
+    return "inline" if codex_desktop_app_available(executable) else "json"
 
 
 def available_skills(root: Path) -> list[str]:

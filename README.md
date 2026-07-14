@@ -46,7 +46,7 @@ scripts/           双平台安装、同步与验收工具
 |---|---|---|
 | 全局规则 | `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` |
 | 用户 skills | `~/.claude/skills/` | `~/.agents/skills/` |
-| hooks | `~/.claude/hooks/` + `settings.json` | `~/.codex/hooks/` + `hooks.json` |
+| hooks | `~/.claude/hooks/` + `settings.json` | `~/.codex/hooks/` + `config.toml`（桌面端）或 `hooks.json`（CLI） |
 | 安装清单 | `~/.claude/.epiagentkit-install.json` | `~/.codex/.epiagentkit-install.json` |
 | 显式调用 | `/skill-name` | `$skill-name`（或 `/skills` 选择） |
 | 自动触发 | 按 `description` | 按 `description` |
@@ -92,6 +92,8 @@ python ~/epiagentkit/scripts/epiagentkit.py sync --target codex \
 
 只安装一个平台时用 `--target claude` 或 `--target codex`。`--components` 可选 `rules,skills,hooks` 的任意组合，`--skills` 可列出部分技能；部分同步不会删除先前安装的其它托管 skills。Codex skills 布局由 `--codex-layout` 控制：默认 `auto` 与 `agents` 均只使用官方 `~/.agents/skills/`；`codex` 使用兼容目录 `~/.codex/skills/`，`both` 双写，后二者会显示重复技能风险警告，不作为默认安装或验收基线。
 
+Codex Hook 注册布局由 `--codex-hook-layout auto|inline|json` 控制。默认 `auto` 检测到 Codex 桌面应用时使用 `config.toml` inline Hook，以便客户端在支持时显示原生信任提示；未检测到桌面应用时使用独立 `hooks.json`。两种格式均为 Codex 官方支持格式，显式参数优先于自动判定；inline 同样可由 CLI 加载，因此同时安装客户端和 CLI 时不会失效。安装器不写入 `trusted_hash`，用户仍需确认实际 Hook 定义。
+
 首次按默认布局同步时，同步器会列出旧 `~/.codex/skills/` 中由 EpiAgentKit manifest 管理的技能；与仓库源重复的旧根副本会直接删除，`.system` 与无冲突的非受管技能保持原位。可先演练迁移：
 
 ```bash
@@ -129,9 +131,9 @@ python scripts/epiagentkit.py doctor --target all
 
 ## 推荐 Hook 配置（可选，把硬红线交给 harness 强制）
 
-客户端只注册三个聚合 hook：一个 PreToolUse 原始数据保护、一个编辑后代码/文本检查、一个命令后图件/结果检查。同步器会复制脚本并自动合并配置：Claude Code 写入 `~/.claude/settings.json`，Codex 写入 `~/.codex/hooks.json`，不会覆盖模型、权限或无关自定义 hook。修改前会在同目录保留第一次变更前的稳定 `.epiagentkit.bak` 配置备份。Codex 修改 hook 后需在 `/hooks` 中重新审查并信任；其发现和信任规则见官方 [Hooks](https://learn.chatgpt.com/docs/hooks)。
+客户端只注册三个聚合 hook：一个 PreToolUse 原始数据保护、一个编辑后代码/文本检查、一个命令后图件/结果检查。同步器会复制脚本并自动合并配置：Claude Code 写入 `~/.claude/settings.json`；Codex 桌面模式写入 `~/.codex/config.toml`，纯 CLI 模式写入 `~/.codex/hooks.json`。模型、权限和无关自定义 hook 保持不变，修改前在同目录保留第一次变更前的稳定 `.epiagentkit.bak` 配置备份。桌面客户端支持时会直接显示 Hook 信任提示；否则使用 CLI `/hooks` 审查。其发现和信任规则见官方 [Hooks](https://learn.chatgpt.com/docs/hooks)。
 
-安装或同步 hooks 前会按事件、matcher、命令名和本地脚本内容遍历现有注册，识别原始数据保护、R 语法、AI 痕迹、图件自检和 `.rds` 检查五类功能冲突。冲突注册以 EpiAgentKit 为准并从本地配置删除；冲突脚本只有位于对应客户端 `hooks/` 目录、未被保留注册引用且不属于待安装文件时才永久删除，不保留脚本内容副本。Codex 的非冲突 inline hooks 会从 `config.toml` 迁移到 `hooks.json`，避免同一配置层同时加载两种 Hook 来源；无关 Hook 和其他配置保持不变。删除清单写入 `~/.epiagentkit/hook-conflict-reports/<UTC批次>/manifest.json`，`--dry-run` 只预览。
+安装或同步 hooks 前会按事件、matcher、命令名和本地脚本内容遍历现有注册，识别原始数据保护、R 语法、AI 痕迹、图件自检和 `.rds` 检查五类功能冲突。冲突注册以 EpiAgentKit 为准并从本地配置删除；冲突脚本只有位于对应客户端 `hooks/` 目录、未被保留注册引用且不属于待安装文件时才永久删除，不保留脚本内容副本。Codex 会把 `config.toml` 与 `hooks.json` 中的非冲突 Hook 合并到选定布局，并移除另一来源，避免同一配置层重复加载；无关 Hook 和其他配置保持不变。删除清单写入 `~/.epiagentkit/hook-conflict-reports/<UTC批次>/manifest.json`，`--dry-run` 只预览。重复安装在 Hook 定义未变化时不重写 inline 配置，保留客户端已记录的信任状态。
 
 - `protect_rawdata.sh`（PreToolUse）：canonicalize 编辑路径并拦截 `01_data/rawdata/` 及项目 `.epiagentkit-raw-roots` 声明的额外原始根。声明文件每行一个项目相对路径，支持中文、空格、反斜杠与 `../` 归一化。该 hook 不解析任意 shell/Python/PowerShell 写入，不能替代 ACL、只读副本和终检。
 - `check_r_syntax.sh`（PostToolUse）：`.R` 文件存盘即 `parse()` 语法检查，出错当场反馈给模型修。
@@ -156,6 +158,10 @@ python scripts/epiagentkit.py check-project <项目根>
 ```bash
 # 仅安装并注册 hooks
 python scripts/epiagentkit.py sync --target all --components hooks
+
+# 强制客户端 inline 布局，或为纯 CLI 强制 JSON 布局
+python scripts/epiagentkit.py sync --target codex --components hooks --codex-hook-layout inline
+python scripts/epiagentkit.py sync --target codex --components hooks --codex-hook-layout json
 
 # 安装 PPT 技能包并同时注册 hooks
 python scripts/epiagentkit.py install --target all --preset ppt --with-hooks --yes

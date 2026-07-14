@@ -14,6 +14,7 @@ from config_core import (
     available_skills,
     csv_values,
     expand_dependencies,
+    resolve_codex_hook_layout,
 )
 
 
@@ -37,6 +38,11 @@ def parse_args(
     parser.add_argument(
         "--codex-layout",
         choices=("auto", "agents", "codex", "both"),
+        default="auto",
+    )
+    parser.add_argument(
+        "--codex-hook-layout",
+        choices=("auto", "inline", "json"),
         default="auto",
     )
     parser.add_argument("--skip-doctor", action="store_true")
@@ -146,6 +152,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
 
     target, preset, selected, with_rules, with_hooks = interactive_values(args, root)
     components, skills = plan_install(preset, selected, with_rules, with_hooks)
+    codex_hook_layout = resolve_codex_hook_layout(args.codex_hook_layout)
 
     available = set(available_skills(root))
     unknown = (skills or set()) - available
@@ -166,6 +173,11 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
         )
     if target in {"codex", "all"}:
         print(f"- Codex skills 布局：{args.codex_layout}")
+        if "hooks" in components:
+            print(
+                f"- Codex hooks 布局：{codex_hook_layout} "
+                f"(--codex-hook-layout {args.codex_hook_layout})"
+            )
         if args.codex_layout in {"codex", "both"}:
             print(f"- {CODEX_COMPATIBILITY_WARNING}")
     if "hooks" in components:
@@ -197,6 +209,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     for directory in args.codex_skills_dir or []:
         command.extend(("--codex-skills-dir", str(directory)))
     command.extend(("--codex-layout", args.codex_layout))
+    command.extend(("--codex-hook-layout", args.codex_hook_layout))
     if args.dry_run:
         command.append("--dry-run")
 

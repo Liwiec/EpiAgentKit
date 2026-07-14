@@ -327,6 +327,52 @@ def _strip_inline_hooks(text: str, config_path: Path) -> str:
     return "".join(retained)
 
 
+def load_inline_hook_groups(path: Path) -> dict:
+    return _inline_hooks(path)
+
+
+def _toml_literal(value: object) -> str:
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    raise ValueError(f"Unsupported inline hook value: {type(value).__name__}")
+
+
+def render_inline_hook_groups(hooks: dict) -> str:
+    lines = ["# ---- EpiAgentKit consolidated hook registration ----"]
+    for event, groups in hooks.items():
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", event):
+            raise ValueError(f"Invalid hook event name: {event}")
+        for group in groups:
+            if not isinstance(group, dict) or not isinstance(group.get("hooks"), list):
+                raise ValueError(f"Invalid inline hook group for {event}")
+            lines.extend(("", f"[[hooks.{event}]]"))
+            for key, value in group.items():
+                if key == "hooks":
+                    continue
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+                    raise ValueError(f"Invalid inline hook key: {key}")
+                lines.append(f"{key} = {_toml_literal(value)}")
+            for handler in group["hooks"]:
+                if not isinstance(handler, dict):
+                    raise ValueError(f"Invalid inline hook handler for {event}")
+                lines.extend(("", f"[[hooks.{event}.hooks]]"))
+                for key, value in handler.items():
+                    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+                        raise ValueError(f"Invalid inline hook key: {key}")
+                    lines.append(f"{key} = {_toml_literal(value)}")
+    return "\n".join(lines) + "\n"
+
+
+def inline_config_with_hooks(path: Path, original: str, hooks: dict) -> str:
+    base = _strip_inline_hooks(original, path).rstrip()
+    rendered = render_inline_hook_groups(hooks)
+    return f"{base}\n\n{rendered}" if base else rendered
+
+
 def _merge_groups(target: dict, additions: dict) -> None:
     hooks = target.setdefault("hooks", {})
     if not isinstance(hooks, dict):
@@ -407,8 +453,11 @@ def reconcile_hook_conflicts(
     protected_names: set[str],
     dry_run: bool,
     inline_config: Path | None = None,
+    target_layout: str = "json",
 ) -> Path | None:
-    """Delete conflicting local hooks and consolidate Codex inline hooks."""
+    """Delete conflicting local hooks while preserving the selected config layout."""
+    if target_layout not in {"inline", "json"}:
+        raise ValueError(f"Unknown hook target layout: {target_layout}")
     current_json = _load_json(json_config)
     current_hooks = current_json.get("hooks", {})
     if not isinstance(current_hooks, dict):
@@ -422,22 +471,30 @@ def reconcile_hook_conflicts(
 
     updated_toml: str | None = None
     migrated_count = 0
+    retained_inline: dict = {}
     if inline_config and inline_config.is_file():
         inline = _inline_hooks(inline_config)
-        retained, found, paths = _filter_groups(
+        retained_inline, found, paths = _filter_groups(
             platform, inline_config, inline, hooks_dir, protected_names
         )
         conflicts.extend(found)
         candidates.update(paths)
-        migrated_count = sum(len(groups) for groups in retained.values())
-        _normalize_inline_groups(retained)
-        _merge_groups(updated_json, retained)
         original_toml = inline_config.read_text(encoding="utf-8-sig")
-        stripped = _strip_inline_hooks(original_toml, inline_config)
-        if stripped != original_toml:
-            updated_toml = stripped
+        if target_layout == "json":
+            migrated_count = sum(len(groups) for groups in retained_inline.values())
+            _normalize_inline_groups(retained_inline)
+            _merge_groups(updated_json, retained_inline)
+            stripped = _strip_inline_hooks(original_toml, inline_config)
+            if stripped != original_toml:
+                updated_toml = stripped
+        elif found:
+            updated_toml = inline_config_with_hooks(
+                inline_config, original_toml, retained_inline
+            )
 
-    retained_scripts = _referenced_scripts(updated_json, hooks_dir)
+    retained_config = json.loads(json.dumps(updated_json))
+    _merge_groups(retained_config, retained_inline)
+    retained_scripts = _referenced_scripts(retained_config, hooks_dir)
     removable = {
         path
         for path in candidates - retained_scripts
