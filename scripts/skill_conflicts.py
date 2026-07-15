@@ -63,6 +63,12 @@ CONFLICT_DOMAINS = {
         "literature search",
         "verify sources",
     ),
+    "evidence-guided-analysis-loop": (
+        "证据引导的长时分析",
+        "长时缺口选题",
+        "持续检索并验证分析方法",
+        "evidence-guided long analysis",
+    ),
     "git-commit-helper": ("commit message", "提交信息", "reviewing staged changes"),
     "pdf": ("pdf files", "pdf 文件", "pdf处理", "anything with pdf"),
     "pptx": (".pptx", "powerpoint 文件", "presentation file", "幻灯片文件处理"),

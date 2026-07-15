@@ -24,6 +24,7 @@ scripts/           双平台安装、同步与验收工具
 |---|---|---|
 | 原则层 | `biostat-principles` | 六条底层行为原则（先问口径、最小实现、只改必要、可验证、可追溯、可复现）+ 探索新方法的隔离试验工作流。所有分析类任务开工前先对齐 |
 | 证据层 | `evidence-research` | 文献检索、来源核验、证据矩阵与跨领域适用性判断；不代跑模型或代写论文正文 |
+| 编排层 | `evidence-guided-analysis-loop` | 显式启动的长时分析循环：先询问需求，在无选题时做数据能力画像与缺口选题，在既定选题内持续检索、登记、隔离验证方法，并按期限或检索饱和收尾 |
 | 执行层 | `project-init` | 一键创建标准项目结构、PROTOCOL/SAP 前置门禁、探索实验索引与表图 registry（研究 / 咨询双模式） |
 | | `r-biostats` | R 统计分析执行层：PLAN-CODE-RUN-VERIFY-DOC 五阶状态机，描述统计 / 回归 / 生存 / 中介 / Meta |
 | | `python-ecg-analysis` | 通用 Python ECG 预处理、质量控制、纵向对齐、临床结局连接与患者级建模门禁 |
@@ -37,7 +38,7 @@ scripts/           双平台安装、同步与验收工具
 | | `epi-project-audit` | 六层项目审查状态机：骨架 / 数据链 / 代码 / 结果一致性 / 科学合理性 / 交付一致性，带数字一致性矩阵 |
 | 工具层 | `docx` `pdf` `pptx` `xlsx` `skill-creator` `git-commit-helper` | 文档处理与技能维护（前五个源自 Anthropic 官方技能库，保留各自 LICENSE） |
 
-组合路由遵循“内容主流程 → 视觉或文件操作 → 终审”：论文从零生成用 `academic-publishing → academic-humanizer`，需要 Word 时再加 `docx`；已有学术文本编辑以 `academic-humanizer` 为主；报告用 `report-writing → docx`；中大学术汇报用 `sysu-ppt → pptx`；统计分析用 `biostat-principles → r-biostats`，仅实际出数据图时加 `publication-figures`。PPT、论文、标书、报告和网页的非统计视觉统一走 `research-visuals → imagegen`，只有矢量或精度回退时使用 `svg-diagrams`。`consulting-delivery` 仅用于分析完成后的最终外发打包。
+组合路由遵循“内容主流程 → 视觉或文件操作 → 终审”：论文从零生成用 `academic-publishing → academic-humanizer`，需要 Word 时再加 `docx`；已有学术文本编辑以 `academic-humanizer` 为主；报告用 `report-writing → docx`；中大学术汇报用 `sysu-ppt → pptx`；统计分析用 `biostat-principles → r-biostats`，仅实际出数据图时加 `publication-figures`。本地数据的长时证据探索显式调用 `evidence-guided-analysis-loop`，其文献核验委派给 `evidence-research`，实际模型执行再进入领域分析 skill。PPT、论文、标书、报告和网页的非统计视觉统一走 `research-visuals → imagegen`，只有矢量或精度回退时使用 `svg-diagrams`。`consulting-delivery` 仅用于分析完成后的最终外发打包。
 
 ## 双平台兼容
 

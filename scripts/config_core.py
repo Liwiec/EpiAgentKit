@@ -41,6 +41,7 @@ PRESETS = {
     "analysis": {
         "biostat-principles",
         "evidence-research",
+        "evidence-guided-analysis-loop",
         "r-biostats",
         "publication-figures",
         "xlsx",
@@ -50,6 +51,11 @@ PRESETS = {
 # Installation-time bundle closure only. This does not require the listed
 # skills to co-trigger at runtime; runtime routing is defined by descriptions.
 DEPENDENCIES = {
+    "evidence-guided-analysis-loop": {
+        "biostat-principles",
+        "evidence-research",
+        "r-biostats",
+    },
     "academic-publishing": {
         "biostat-principles",
         "academic-humanizer",

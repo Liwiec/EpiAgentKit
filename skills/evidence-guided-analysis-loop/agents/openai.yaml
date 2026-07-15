@@ -1,0 +1,7 @@
+interface:
+  display_name: "Evidence-Guided Analysis Loop"
+  short_description: "Run time-bounded evidence-guided analysis loops"
+  default_prompt: "Use $evidence-guided-analysis-loop to clarify my data and topic, then run a time-bounded literature and method-validation loop."
+
+policy:
+  allow_implicit_invocation: false
