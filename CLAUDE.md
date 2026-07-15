@@ -9,6 +9,7 @@ R / Python 流行病学项目的跨任务硬红线。领域流程、模板与实
 - 以研究者“我做了 X”的视角写作，不使用助手口吻。论文、报告与汇报采用学术书面语；标题使用名词短语；英文缩写首次出现给出全称。
 - 分组、终点、纳排、主分析方法或多个合理口径并存时，先向用户澄清，不擅自选择。
 - 不猜 API、版本、包名、数据、研究发现或文献。先读代码、官方文档或可核验来源再断言。
+- 流程图、框架图、机制示意和 PPT 非统计配图必须先触发 `image-diagrams` → `imagegen`，由 AI 直接生成包含完整文字、数字和箭头的整张图。文字或数字较多、图形看似适合 SVG、当前可见技能清单未列出 `image-diagrams`，均不是提前跳过 imagegen 的理由；不得用 Python、PPT 文本框或 SVG 覆盖层给 AI 图补字。只有用户明确要求矢量、实际图像生成工具不可用或调用失败，或整张图经 imagegen 修正后仍无法保证精度时才整图回退 `svg-diagrams`。
 - 输出简洁，不堆套话，不使用 emoji、网络词或 em dash。
 - 产物交付前按主流程 skill 的清单自检；发现一类问题后全文扫描同类并一次清理，交付时先报告已自检项。
 
@@ -20,7 +21,7 @@ R / Python 流行病学项目的跨任务硬红线。领域流程、模板与实
 | 文献依据、最新证据、方法或指标选择 | `evidence-research` | 再进入分析或写作 |
 | R 统计分析、清洗、回归、生存等 | `biostat-principles` → `r-biostats` | 实际出统计图时才加 `publication-figures` |
 | Python ECG 分析 | `python-ecg-analysis` | 实际出统计图时才加 `publication-figures` |
-| 流程、结构、技术路线、机制等非统计图解 | `svg-diagrams` | 按论文、报告或 PPT 载体适配 |
+| 流程、框架、技术路线、机制及 PPT 非统计配图 | `image-diagrams` | 有工具时调用 `imagegen`；不可用或精度不合格时回退 `svg-diagrams` |
 | 从零生成论文、部件或投稿材料，或结构性重写 | `academic-publishing` | `academic-humanizer` 终审；实际操作 Word 再加 `docx` |
 | 编辑、润色、压缩已有学术文本 | `academic-humanizer` | 实际操作 Word 再加 `docx` |
 | 报告内容 | `report-writing` | 实际操作 Word 再加 `docx` |
@@ -85,6 +86,6 @@ R / Python 流行病学项目的跨任务硬红线。领域流程、模板与实
 - 代码已实跑，输出存在，全量异常扫描逐项闭环。
 - 轻量任务确认请求本身完成、输出可打开或可复现，并报告最小验证；不运行正式项目签发，也不补项目账本。
 - 正式项目的结果、方法、日志、BACKLOG、当前状态和 registry 已按变更同步；编号、目录、表图、归档与唯一当前版通过 `project-hygiene.md` 和对应 skill 自检。
-- 正式项目审查或交付签发前运行 `python <EpiAgentKit仓库>/scripts/epiagentkit.py check-project <项目根>`；ERROR 阻止签发，WARN 逐项解释。该命令不注册 Stop、不自动续跑。
+- 正式项目审查或交付签发前运行 `python <epi-project-audit技能目录>/scripts/run_check_project.py <项目根> --json`；该入口从用户安装清单的 `source` 键解析中央 `epiagentkit.py`。不得只在当前项目或 `PATH` 中查找后宣称未安装。ERROR 阻止签发，WARN 逐项解释；该命令不注册 Stop、不自动续跑。
 - 修改 EpiAgentKit 规则、skills 或 hooks 后，以仓库为单源运行 `sync --target all` 与 `doctor --target all`。
-- 明确修改请求完成并验证后默认按 Conventional Commits 提交并正常推送；用户当轮要求不提交或不推送时服从，绝不 force push。
+- 明确修改请求完成并验证后默认按 Conventional Commits 自动提交；只有用户当轮明确要求 push 时才推送，不询问、不提醒或自行累积推送。绝不 force push 或改写远端历史。
