@@ -72,6 +72,20 @@
       "excluded": ["academic-publishing", "r-biostats"]
     },
     {
+      "id": "long_evidence_analysis_without_topic",
+      "prompt": "对这批本地队列数据启动十小时长任务，先找研究缺口选题，再持续检索并验证可行分析方法",
+      "primary": "evidence-guided-analysis-loop",
+      "companions": ["biostat-principles", "evidence-research"],
+      "excluded": ["project-init", "academic-publishing"]
+    },
+    {
+      "id": "long_evidence_analysis_with_topic",
+      "prompt": "围绕已经确定的心血管结局方向，用本地数据持续检索和复现有依据的方法直到期限",
+      "primary": "evidence-guided-analysis-loop",
+      "companions": ["biostat-principles", "evidence-research", "r-biostats"],
+      "excluded": ["project-init", "academic-publishing"]
+    },
+    {
       "id": "consulting_after_analysis",
       "prompt": "分析已经完成，请把结果打包成可外发咨询交付物",
       "primary": "consulting-delivery",

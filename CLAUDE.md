@@ -20,6 +20,7 @@ R / Python 流行病学项目的跨任务硬红线。领域流程、模板与实
 | --- | --- | --- |
 | 明确新建、初始化项目或空工作区建骨架 | `project-init` | 咨询项目完成分析后再用 `consulting-delivery` |
 | 文献依据、最新证据、方法或指标选择 | `evidence-research` | 再进入分析或写作 |
+| 本地数据的长时缺口选题与方法探索 | `biostat-principles` → `evidence-guided-analysis-loop` | `evidence-research` 核证据；实际统计执行再路由 |
 | R 统计分析、清洗、回归、生存等 | `biostat-principles` → `r-biostats` | 实际出统计图时才加 `publication-figures` |
 | Python ECG 分析 | `biostat-principles` → `python-ecg-analysis` | 实际出统计图时才加 `publication-figures` |
 | PPT、论文、标书、报告和网页非统计视觉；流程、框架、路线、机制、图形摘要 | `research-visuals` | 调用 `imagegen`；统计数据图转 `publication-figures`，矢量或精度回退转 `svg-diagrams` |
