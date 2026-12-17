@@ -201,6 +201,130 @@ class SvgDiagramValidatorTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("below 237px required", result.stderr)
 
+    def test_multipanel_calibrated_layout_and_subpanel_pass(self) -> None:
+        svg_text = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 z" fill="#737B77" />
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="600" height="300" fill="#FFFFFF"
+        data-role="canvas" data-category="covariate" data-tone="neutral" />
+  <text x="300" y="28" text-anchor="middle" fill="#333A37"
+        font-family="Arial, sans-serif" font-size="18" font-weight="700"
+        data-role="figure-title">Two-panel architecture</text>
+  <rect x="20" y="50" width="250" height="220" rx="4" fill="none"
+        stroke="#9FC7BB" stroke-width="1.2" data-role="panel"
+        data-panel-id="left" data-tone="primary" />
+  <rect x="35" y="75" width="220" height="175" rx="4" fill="#FFFFFF"
+        stroke="#D2D4D0" stroke-width="1.0" data-role="panel"
+        data-panel-id="left_sub" data-panel="left" data-tone="neutral" />
+  <g data-panel="left_sub">
+    <rect x="55" y="100" width="180" height="55" rx="4" fill="#E7F1ED"
+          stroke="#3D7467" stroke-width="1.2" data-role="card"
+          data-node-id="enc" data-category="exposure" data-tone="primary"
+          data-layer="stage1" />
+    <text x="145" y="132" text-anchor="middle" fill="#28594F"
+          font-family="Arial, sans-serif" font-size="15" font-weight="600"
+          data-role="node-title" data-category="exposure" data-tone="primary">Encoder</text>
+  </g>
+  <rect x="330" y="50" width="250" height="220" rx="4" fill="none"
+        stroke="#D8B57A" stroke-width="1.2" data-role="panel"
+        data-panel-id="right" data-tone="secondary" />
+  <rect x="365" y="100" width="180" height="55" rx="4" fill="#F8F1E6"
+        stroke="#B98543" stroke-width="1.2" data-role="card"
+        data-panel="right" data-node-id="dec" data-category="outcome"
+        data-tone="secondary" data-layer="stage2" />
+  <text x="455" y="132" text-anchor="middle" fill="#7A582E"
+        font-family="Arial, sans-serif" font-size="15" font-weight="600"
+        data-panel="right" data-role="node-title" data-category="outcome"
+        data-tone="secondary">Decoder</text>
+  <path d="M235 127 H365" fill="none" stroke="#737B77" stroke-width="1.5"
+        marker-end="url(#arrow)" data-role="connector" data-arrow="true"
+        data-source="enc" data-target="dec" data-relation="flow" />
+</svg>
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            svg = Path(directory) / "panels.svg"
+            svg.write_text(svg_text, encoding="utf-8")
+            result = self.run_validator(
+                svg,
+                "--profile", "editorial",
+                "--purpose", "paper",
+                "--single-title",
+                "--require-semantic-graph",
+                "--require-panel", "left",
+                "--require-panel", "left_sub",
+                "--require-panel", "right",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("panels=3", result.stdout)
+
+    def test_panel_child_overflow_and_sibling_overlap_fail(self) -> None:
+        base = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 260">
+  <rect x="0" y="0" width="500" height="260" fill="#FFFFFF" data-role="canvas" />
+  <rect x="20" y="40" width="200" height="180" rx="4" fill="none"
+        stroke="#9FC7BB" stroke-width="1.2" data-role="panel" data-panel-id="p1" />
+  <rect x="260" y="40" width="200" height="180" rx="4" fill="none"
+        stroke="#D8B57A" stroke-width="1.2" data-role="panel" data-panel-id="p2" />
+  <rect x="150" y="80" width="100" height="50" rx="4" fill="#E7F1ED"
+        stroke="#3D7467" stroke-width="1.2" data-role="card" data-panel="p1"
+        data-node-id="drift" />
+</svg>
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            overflow_svg = Path(directory) / "overflow.svg"
+            overflow_svg.write_text(base, encoding="utf-8")
+            result = self.run_validator(overflow_svg, "--require-panel", "p1", "--require-panel", "p2")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("exceeds calibrated bounds of panel 'p1'", result.stderr)
+
+            overlap_panels = base.replace(
+                'x="260" y="40" width="200"', 'x="180" y="40" width="200"'
+            ).replace('x="150" y="80" width="100"', 'x="40" y="80" width="100"')
+            panel_overlap_svg = Path(directory) / "panel-overlap.svg"
+            panel_overlap_svg.write_text(overlap_panels, encoding="utf-8")
+            result_panel = self.run_validator(panel_overlap_svg)
+            self.assertNotEqual(result_panel.returncode, 0)
+            self.assertIn("overlapping sibling panels", result_panel.stderr)
+
+            overlap_cards = editorial_svg().replace(
+                'x="225" y="70" width="150" height="70"',
+                'x="120" y="80" width="150" height="70"',
+            )
+            card_overlap_svg = Path(directory) / "card-overlap.svg"
+            card_overlap_svg.write_text(overlap_cards, encoding="utf-8")
+            result_card = self.run_validator(card_overlap_svg)
+            self.assertNotEqual(result_card.returncode, 0)
+            self.assertIn("overlapping sibling nodes", result_card.stderr)
+
+    def test_embedded_raster_image_blocked_by_default_and_full_canvas_always_rejected(self) -> None:
+        small_img = editorial_svg().replace(
+            "</svg>",
+            '  <image href="icon.png" x="10" y="10" width="40" height="40" />\n</svg>',
+        )
+        full_img = editorial_svg().replace(
+            "</svg>",
+            '  <image href="reference.png" x="0" y="0" width="400" height="200" />\n</svg>',
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            small_svg = Path(directory) / "small-img.svg"
+            small_svg.write_text(small_img, encoding="utf-8")
+            r_default = self.run_validator(small_svg)
+            self.assertNotEqual(r_default.returncode, 0)
+            self.assertIn("without --allow-image", r_default.stderr)
+
+            r_allowed = self.run_validator(small_svg, "--profile", "editorial", "--allow-image")
+            self.assertEqual(r_allowed.returncode, 0, r_allowed.stderr)
+
+            full_svg = Path(directory) / "full-img.svg"
+            full_svg.write_text(full_img, encoding="utf-8")
+            r_full = self.run_validator(full_svg, "--profile", "editorial", "--allow-image")
+            self.assertNotEqual(r_full.returncode, 0)
+            self.assertIn("full-canvas embedded image is not allowed", r_full.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

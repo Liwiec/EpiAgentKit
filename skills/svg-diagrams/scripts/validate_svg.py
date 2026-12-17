@@ -80,6 +80,17 @@ SEMANTIC_NODE_ROLES = {
     "flow-exclusion",
     "flow-terminal",
 }
+COLLISION_NODE_ROLES = {
+    "card",
+    "flow-main",
+    "flow-exclusion",
+    "flow-terminal",
+}
+FULL_CANVAS_IMAGE_RATIO = 0.80
+GEOMETRY_TOLERANCE = 1e-6
+
+
+Box = tuple[float, float, float, float]
 
 
 def local_name(tag: str) -> str:
@@ -107,6 +118,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--forbid-text", action="append", default=[])
     parser.add_argument("--require-node", action="append", default=[])
     parser.add_argument("--require-edge", action="append", default=[])
+    parser.add_argument("--require-panel", action="append", default=[])
     parser.add_argument("--require-semantic-graph", action="store_true")
     parser.add_argument("--single-title", action="store_true")
     parser.add_argument("--max-circles", type=int)
@@ -282,6 +294,354 @@ def connector_is_orthogonal(element: ET.Element) -> bool:
     return False
 
 
+def boxes_overlap(first: Box, second: Box, tol: float = GEOMETRY_TOLERANCE) -> bool:
+    return (
+        min(first[2], second[2]) - max(first[0], second[0]) > tol
+        and min(first[3], second[3]) - max(first[1], second[1]) > tol
+    )
+
+
+def box_inside(inner: Box, outer: Box, tol: float = GEOMETRY_TOLERANCE) -> bool:
+    return (
+        inner[0] >= outer[0] - tol
+        and inner[1] >= outer[1] - tol
+        and inner[2] <= outer[2] + tol
+        and inner[3] <= outer[3] + tol
+    )
+
+
+def path_bounds(raw: str) -> Box | None:
+    tokens = PATH_TOKEN_RE.findall(raw)
+    if not tokens:
+        return None
+    points: list[tuple[float, float]] = []
+    index = 0
+    command = ""
+    current = (0.0, 0.0)
+    subpath_start = (0.0, 0.0)
+    has_current = False
+
+    def next_float() -> float:
+        nonlocal index
+        value = float(tokens[index])
+        index += 1
+        return value
+
+    while index < len(tokens):
+        token = tokens[index]
+        if token.isalpha():
+            command = token
+            index += 1
+            if command in {"Z", "z"}:
+                if has_current:
+                    current = subpath_start
+                    points.append(current)
+                continue
+            if command not in {
+                "M", "m", "L", "l", "H", "h", "V", "v",
+                "C", "c", "S", "s", "Q", "q", "T", "t",
+            }:
+                return None
+        if not command:
+            return None
+        try:
+            if command in {"M", "m", "L", "l", "T", "t"}:
+                dx, dy = next_float(), next_float()
+                if command.islower() and has_current:
+                    current = (current[0] + dx, current[1] + dy)
+                else:
+                    current = (dx, dy)
+                if command in {"M", "m"}:
+                    subpath_start = current
+                    command = "l" if command == "m" else "L"
+                has_current = True
+                points.append(current)
+            elif command in {"H", "h"}:
+                if not has_current:
+                    return None
+                dx = next_float()
+                current = (current[0] + dx if command == "h" else dx, current[1])
+                points.append(current)
+            elif command in {"V", "v"}:
+                if not has_current:
+                    return None
+                dy = next_float()
+                current = (current[0], current[1] + dy if command == "v" else dy)
+                points.append(current)
+            elif command in {"C", "c"}:
+                if not has_current:
+                    return None
+                coords = [next_float() for _ in range(6)]
+                base_x, base_y = current if command == "c" else (0.0, 0.0)
+                for offset in (0, 2, 4):
+                    points.append((base_x + coords[offset], base_y + coords[offset + 1]))
+                current = points[-1]
+            elif command in {"S", "s", "Q", "q"}:
+                if not has_current:
+                    return None
+                coords = [next_float() for _ in range(4)]
+                base_x, base_y = current if command.islower() else (0.0, 0.0)
+                for offset in (0, 2):
+                    points.append((base_x + coords[offset], base_y + coords[offset + 1]))
+                current = points[-1]
+            else:
+                return None
+        except (IndexError, ValueError):
+            return None
+
+    if not points:
+        return None
+    xs = [pt[0] for pt in points]
+    ys = [pt[1] for pt in points]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def length_value(raw: str | None, reference: float | None = None) -> float | None:
+    if raw is None:
+        return None
+    stripped = raw.strip()
+    value = number(stripped)
+    if value is None:
+        return None
+    if stripped.endswith("%"):
+        if reference is None:
+            return None
+        return reference * value / 100.0
+    return value
+
+
+def element_bounds(
+    element: ET.Element,
+    canvas_size: tuple[float, float] | None = None,
+) -> Box | None:
+    name = local_name(element.tag)
+    ref_w = canvas_size[0] if canvas_size else None
+    ref_h = canvas_size[1] if canvas_size else None
+    if name in {"rect", "image"}:
+        x = length_value(element.get("x"), ref_w)
+        y = length_value(element.get("y"), ref_h)
+        w = length_value(element.get("width"), ref_w)
+        h = length_value(element.get("height"), ref_h)
+        x = 0.0 if x is None else x
+        y = 0.0 if y is None else y
+        if w is None or h is None or w < 0 or h < 0:
+            return None
+        return x, y, x + w, y + h
+    if name == "circle":
+        cx = number(element.get("cx"))
+        cy = number(element.get("cy"))
+        r = number(element.get("r"))
+        if None in {cx, cy, r} or r < 0:
+            return None
+        return cx - r, cy - r, cx + r, cy + r
+    if name == "ellipse":
+        cx = number(element.get("cx"))
+        cy = number(element.get("cy"))
+        rx = number(element.get("rx"))
+        ry = number(element.get("ry"))
+        if None in {cx, cy, rx, ry} or rx < 0 or ry < 0:
+            return None
+        return cx - rx, cy - ry, cx + rx, cy + ry
+    if name == "line":
+        x1, y1 = number(element.get("x1")), number(element.get("y1"))
+        x2, y2 = number(element.get("x2")), number(element.get("y2"))
+        if None in {x1, y1, x2, y2}:
+            return None
+        return min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)
+    if name in {"polyline", "polygon"}:
+        points = point_pairs(element.get("points") or "")
+        if not points:
+            return None
+        xs = [pt[0] for pt in points]
+        ys = [pt[1] for pt in points]
+        return min(xs), min(ys), max(xs), max(ys)
+    if name == "path":
+        return path_bounds(element.get("d") or "")
+    if name == "text":
+        x = number(element.get("x"))
+        y = number(element.get("y"))
+        if x is None or y is None:
+            return None
+        return x, y, x, y
+    return None
+
+
+def validate_embedded_images(
+    root: ET.Element,
+    canvas_size: tuple[float, float] | None,
+    profile: str | None,
+    allow_image: bool,
+) -> list[str]:
+    problems: list[str] = []
+    canvas_area = (
+        canvas_size[0] * canvas_size[1]
+        if canvas_size and math.isfinite(canvas_size[0]) and math.isfinite(canvas_size[1])
+        else None
+    )
+    for element in root.iter():
+        if local_name(element.tag) != "image":
+            continue
+        label = element_label(element)
+        if profile == "journal-flow":
+            problems.append(f"embedded image is not allowed in journal-flow profile: {label}")
+            continue
+        if not allow_image:
+            problems.append(f"embedded image is not allowed without --allow-image: {label}")
+            continue
+        bounds = element_bounds(element, canvas_size)
+        if bounds is None or canvas_area is None or canvas_area <= 0:
+            continue
+        img_area = (bounds[2] - bounds[0]) * (bounds[3] - bounds[1])
+        coverage = img_area / canvas_area
+        if coverage >= FULL_CANVAS_IMAGE_RATIO:
+            problems.append(
+                f"full-canvas embedded image is not allowed ({coverage:.0%} of canvas); "
+                f"rebuild with native SVG shapes: {label}"
+            )
+    return problems
+
+
+def validate_panel_layout(
+    root: ET.Element,
+    canvas_box: Box | None,
+    required_panels: list[str],
+) -> tuple[list[str], int]:
+    """Validate calibrated panel bounds, child containment, and sibling non-overlap."""
+    problems: list[str] = []
+    panels: dict[str, tuple[Box, str | None, str]] = {}
+    panel_children: list[tuple[str, Box, str]] = []
+    collision_nodes: list[tuple[str | None, Box, str]] = []
+    canvas_size = (
+        (canvas_box[2] - canvas_box[0], canvas_box[3] - canvas_box[1])
+        if canvas_box is not None
+        else None
+    )
+
+    def walk(element: ET.Element, inherited_panel: str | None) -> None:
+        role = element.get("data-role")
+        label = element_label(element)
+        explicit_panel = (element.get("data-panel") or "").strip() or None
+
+        if role == "panel":
+            panel_id = (
+                element.get("data-panel-id")
+                or element.get("data-node-id")
+                or element.get("id")
+                or ""
+            ).strip()
+            if not panel_id:
+                problems.append(f"panel lacks data-panel-id, data-node-id, or id: {label}")
+                return
+            if explicit_panel == panel_id:
+                problems.append(f"panel cannot reference itself as parent: {panel_id!r}")
+                parent_panel = None
+            else:
+                parent_panel = explicit_panel or (
+                    inherited_panel if inherited_panel != panel_id else None
+                )
+            if local_name(element.tag) != "rect":
+                problems.append(f"panel must be a <rect>: {label}")
+                return
+            bounds = element_bounds(element, canvas_size)
+            if bounds is None or bounds[2] <= bounds[0] or bounds[3] <= bounds[1]:
+                problems.append(f"panel needs positive numeric x, y, width, and height: {label}")
+                return
+            if panel_id in panels:
+                problems.append(f"duplicate panel id {panel_id!r}: {panels[panel_id][2]}, {label}")
+                return
+            if canvas_box is not None and not box_inside(bounds, canvas_box):
+                problems.append(f"panel {panel_id!r} exceeds canvas viewBox bounds: {label}")
+            panels[panel_id] = (bounds, parent_panel, label)
+            return
+
+        effective_panel = explicit_panel or inherited_panel
+        if local_name(element.tag) == "g":
+            for child in element:
+                walk(child, effective_panel)
+            return
+
+        bounds = element_bounds(element, canvas_size)
+        if effective_panel is not None and bounds is not None and role != "canvas":
+            panel_children.append((effective_panel, bounds, label))
+        if role in COLLISION_NODE_ROLES and bounds is not None:
+            collision_nodes.append((effective_panel, bounds, label))
+
+        for child in element:
+            walk(child, effective_panel)
+
+    for child in root:
+        walk(child, None)
+
+    for required in required_panels:
+        if required not in panels:
+            problems.append(f"required panel missing: {required!r}")
+
+    # Validate panel parent links, nesting containment, and cycle freedom.
+    ancestors: dict[str, set[str]] = {}
+    panels_by_parent: dict[str | None, list[tuple[str, Box, str]]] = defaultdict(list)
+    for panel_id, (bounds, parent_panel, label) in panels.items():
+        panels_by_parent[parent_panel].append((panel_id, bounds, label))
+        chain: set[str] = {panel_id}
+        cursor = parent_panel
+        while cursor is not None:
+            if cursor not in panels:
+                problems.append(f"panel {panel_id!r} references unknown parent panel {cursor!r}: {label}")
+                break
+            if cursor in chain:
+                problems.append(f"cyclic panel hierarchy involving {panel_id!r}")
+                break
+            chain.add(cursor)
+            cursor = panels[cursor][1]
+        ancestors[panel_id] = chain
+        if parent_panel is not None and parent_panel in panels:
+            parent_bounds = panels[parent_panel][0]
+            if not box_inside(bounds, parent_bounds):
+                problems.append(
+                    f"subpanel {panel_id!r} exceeds parent panel {parent_panel!r} bounds: {label}"
+                )
+
+    # Sibling panels under the same parent must not overlap.
+    for parent_panel, group in panels_by_parent.items():
+        scope = f"panel {parent_panel!r}" if parent_panel else "canvas"
+        for i, (id_a, box_a, label_a) in enumerate(group):
+            for id_b, box_b, label_b in group[i + 1 :]:
+                if boxes_overlap(box_a, box_b):
+                    problems.append(
+                        f"overlapping sibling panels in {scope}: {id_a!r} ({label_a}), {id_b!r} ({label_b})"
+                    )
+
+    # Elements assigned to a panel must stay inside its calibrated bounds.
+    for panel_id, bounds, label in panel_children:
+        if panel_id not in panels:
+            problems.append(f"unknown data-panel {panel_id!r} on {label}")
+            continue
+        if not box_inside(bounds, panels[panel_id][0]):
+            problems.append(f"{label} exceeds calibrated bounds of panel {panel_id!r}")
+
+    # Sibling content nodes in the same scope must not overlap each other,
+    # and no content node may intrude into a panel outside its ancestor chain.
+    nodes_by_scope: dict[str | None, list[tuple[Box, str]]] = defaultdict(list)
+    for scope_panel, bounds, label in collision_nodes:
+        nodes_by_scope[scope_panel].append((bounds, label))
+        allowed_panels = ancestors.get(scope_panel, set()) if scope_panel else set()
+        for other_panel, (panel_box, _, _) in panels.items():
+            if other_panel in allowed_panels:
+                continue
+            if boxes_overlap(bounds, panel_box):
+                problems.append(
+                    f"{label} overlaps panel {other_panel!r} outside its declared scope"
+                )
+
+    for scope_panel, group in nodes_by_scope.items():
+        scope = f"panel {scope_panel!r}" if scope_panel else "canvas"
+        for i, (box_a, label_a) in enumerate(group):
+            for box_b, label_b in group[i + 1 :]:
+                if boxes_overlap(box_a, box_b):
+                    problems.append(f"overlapping sibling nodes in {scope}: {label_a}, {label_b}")
+
+    return problems, len(panels)
+
+
 def validate_semantic_graph(
     root: ET.Element,
     required_nodes: list[str],
@@ -455,7 +815,6 @@ def validate_editorial(
     max_categories: int | None,
     allow_gradient: bool,
     allow_filter: bool,
-    allow_image: bool,
     allow_diagonal: bool,
 ) -> list[str]:
     problems: list[str] = []
@@ -478,8 +837,6 @@ def validate_editorial(
             problems.append(f"gradient is not allowed in editorial profile: {label}")
         if name == "filter" and not allow_filter:
             problems.append(f"filter is not allowed in editorial profile: {label}")
-        if name == "image" and not allow_image:
-            problems.append(f"embedded image is not allowed in editorial profile: {label}")
         if name == "style":
             problems.append("<style> is not allowed; use inline semantic attributes")
         if prop(element, "filter") and not allow_filter:
@@ -515,6 +872,27 @@ def validate_editorial(
             actual = color(prop(element, "fill"))
             if actual not in expected:
                 problems.append(f"canvas fill must be one of {sorted(expected)}: {label}")
+
+        if role == "panel":
+            raw_stroke = (prop(element, "stroke") or "").strip().lower()
+            if raw_stroke and raw_stroke != "none":
+                stroke_width = number(prop(element, "stroke-width"))
+                if stroke_width is None or not 0.8 <= stroke_width <= 1.5:
+                    problems.append(f"panel border must be 0.8 to 1.5 px on {label}")
+            radius = number(element.get("rx"))
+            if radius is not None and (radius < 0 or radius > (4 if purpose == "paper" else 10)):
+                problems.append(f"panel radius is excessive: {label}")
+            if tone in TONE_PALETTE:
+                expected = TONE_PALETTE[tone]
+                raw_fill = (prop(element, "fill") or "").strip().lower()
+                if raw_fill and raw_fill != "none":
+                    actual_fill = color(prop(element, "fill"))
+                    if actual_fill not in {expected["fill"], "#FFFFFF", "#FDFDFB"}:
+                        problems.append(f"panel tone fill mismatch on {label}")
+                if raw_stroke and raw_stroke != "none":
+                    actual_stroke = color(prop(element, "stroke"))
+                    if actual_stroke not in expected["stroke"]:
+                        problems.append(f"panel tone stroke mismatch on {label}")
 
         if role in {"card", "nested-layer"}:
             semantic_nodes += 1
@@ -657,8 +1035,6 @@ def validate_journal_flow(
             problems.append(f"gradient is not allowed in journal-flow profile: {label}")
         if name == "filter" or prop(element, "filter"):
             problems.append(f"filter is not allowed in journal-flow profile: {label}")
-        if name == "image":
-            problems.append(f"embedded image is not allowed in journal-flow profile: {label}")
         if name == "style":
             problems.append("<style> is not allowed; use inline semantic attributes")
 
@@ -797,8 +1173,12 @@ def main() -> int:
     if local_name(root.tag) != "svg":
         problems.append("root element must be <svg>")
 
+    canvas_box: Box | None = None
+    canvas_size: tuple[float, float] | None = None
     try:
-        _, _, width, height = parse_viewbox(root)
+        min_x, min_y, width, height = parse_viewbox(root)
+        canvas_box = (min_x, min_y, min_x + width, min_y + height)
+        canvas_size = (width, height)
         ratio = width / height
         if args.expected_ratio is not None:
             delta = abs(ratio - args.expected_ratio) / args.expected_ratio
@@ -865,6 +1245,17 @@ def main() -> int:
                 f"found {figure_subtitles}"
             )
 
+    problems.extend(
+        validate_embedded_images(root, canvas_size, args.profile, args.allow_image)
+    )
+
+    panel_problems, panel_count = validate_panel_layout(
+        root,
+        canvas_box,
+        args.require_panel,
+    )
+    problems.extend(panel_problems)
+
     graph_problems, semantic_node_count, semantic_edge_count = validate_semantic_graph(
         root,
         args.require_node,
@@ -892,7 +1283,6 @@ def main() -> int:
                 args.max_semantic_categories,
                 args.allow_gradient,
                 args.allow_filter,
-                args.allow_image,
                 args.allow_diagonal_connectors,
             )
         )
@@ -909,10 +1299,12 @@ def main() -> int:
     if problems:
         return report(problems)
 
+    panel_summary = f" | panels={panel_count}" if panel_count else ""
     print(
         f"SVG validation passed: {path} | viewBox={width:g}x{height:g} "
         f"| ratio={ratio:.6f} | text={len(text_chunks)} | circles={circle_count} "
         f"| semantic_nodes={semantic_node_count} | semantic_edges={semantic_edge_count}"
+        f"{panel_summary}"
     )
     if preview_summary:
         print(f"PNG validation passed: {args.preview_png} | {preview_summary}")
