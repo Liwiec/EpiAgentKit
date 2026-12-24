@@ -12,6 +12,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
+ASSETS = ROOT / "skills" / "svg-diagrams" / "assets"
 VALIDATOR = ROOT / "skills" / "svg-diagrams" / "scripts" / "validate_svg.py"
 
 
@@ -51,29 +52,29 @@ def editorial_svg(size_group: str = "") -> str:
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200">
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-      <path d="M0 0 L8 4 L0 8 z" fill="#737B77" />
+      <path d="M0 0 L8 4 L0 8 z" fill="#262626" />
     </marker>
   </defs>
   <rect x="0" y="0" width="400" height="200" fill="#FFFFFF"
         data-role="canvas" data-category="covariate" data-tone="neutral" />
-  <text x="200" y="30" text-anchor="middle" fill="#333A37"
+  <text x="200" y="30" text-anchor="middle" fill="#262626"
         font-family="Arial, sans-serif" font-size="18" font-weight="700"
         data-role="figure-title">Semantic graph</text>
-  <rect x="25" y="75" width="130" height="60" rx="4" fill="#E7F1ED"
-        stroke="#3D7467" stroke-width="1.2" data-role="card"
+  <rect x="25" y="75" width="130" height="60" rx="4" fill="#FFFFFF"
+        stroke="#262626" stroke-width="1.2" data-role="card"
         data-node-id="input" data-category="exposure" data-tone="primary"
         data-layer="pipeline"{group} />
-  <text x="90" y="110" text-anchor="middle" fill="#28594F"
+  <text x="90" y="110" text-anchor="middle" fill="#262626"
         font-family="Arial, sans-serif" font-size="16" font-weight="600"
         data-role="node-title" data-category="exposure" data-tone="primary">Input</text>
-  <rect x="225" y="70" width="150" height="70" rx="4" fill="#F8F1E6"
-        stroke="#B98543" stroke-width="1.2" data-role="card"
+  <rect x="225" y="70" width="150" height="70" rx="4" fill="#F2F2F2"
+        stroke="#8C8C8C" stroke-width="1.2" data-role="card"
         data-node-id="output" data-category="outcome" data-tone="secondary"
         data-layer="pipeline"{group} />
-  <text x="300" y="110" text-anchor="middle" fill="#7A582E"
+  <text x="300" y="110" text-anchor="middle" fill="#262626"
         font-family="Arial, sans-serif" font-size="16" font-weight="600"
         data-role="node-title" data-category="outcome" data-tone="secondary">Output</text>
-  <path d="M155 105 H225" fill="none" stroke="#737B77" stroke-width="1.5"
+  <path d="M155 105 H225" fill="none" stroke="#262626" stroke-width="1.5"
         marker-end="url(#arrow)" data-role="connector" data-arrow="true"
         data-source="input" data-target="output" data-relation="flow" />
 </svg>
@@ -123,29 +124,50 @@ class SvgDiagramValidatorTests(unittest.TestCase):
             self.assertIn("required edge missing", result.stderr)
 
     def test_shipped_templates_pass_strict_semantic_validation(self) -> None:
-        for name in ("journal-flow-screening.svg", "journal-flow-branching.svg"):
+        for name, edges in (("classic", 7), ("units", 4), ("stages", 6)):
             result = self.run_validator(
-                ROOT / "skills" / "svg-diagrams" / "assets" / name,
+                ASSETS / f"journal-flow-{name}.svg",
                 "--profile", "journal-flow", "--purpose", "paper",
                 "--max-circles", "0", "--require-semantic-graph",
             )
             self.assertEqual(result.returncode, 0, f"{name}: {result.stderr}")
-            self.assertIn("semantic_edges=6", result.stdout)
+            self.assertIn(f"semantic_edges={edges}", result.stdout)
+
+    def run_modified_template(self, name: str, old: str, new: str, *args: str):
+        template = (ASSETS / f"journal-flow-{name}.svg").read_text(encoding="utf-8")
+        self.assertIn(old, template)
+        with tempfile.TemporaryDirectory() as directory:
+            svg = Path(directory) / "modified.svg"
+            svg.write_text(template.replace(old, new, 1), encoding="utf-8")
+            return self.run_validator(svg, "--profile", "journal-flow", *args)
 
     def test_branch_trunk_must_be_arrowless_and_leave_a_real_node(self) -> None:
-        template = (ROOT / "skills" / "svg-diagrams" / "assets" / "journal-flow-branching.svg").read_text(
-            encoding="utf-8"
-        )
-        trunk = 'data-arrow="false" data-source="followup" data-relation="branch-trunk" d="M650 485 V590"'
-        self.assertIn(trunk, template)
-        for broken, message in (
-            (trunk.replace('data-arrow="false"', 'data-arrow="true"'), "must set data-arrow='false'"),
-            (trunk.replace('data-source="followup"', 'data-source="nowhere"'), "is not a semantic node"),
+        trunk = 'data-arrow="false" data-source="analysis"'
+        for new, message in (
+            ('data-arrow="true" data-source="analysis"', "must set data-arrow='false'"),
+            ('data-arrow="false" data-source="nowhere"', "is not a semantic node"),
         ):
-            with tempfile.TemporaryDirectory() as directory:
-                svg = Path(directory) / "broken.svg"
-                svg.write_text(template.replace(trunk, broken), encoding="utf-8")
-                result = self.run_validator(svg, "--profile", "journal-flow", "--require-semantic-graph")
+            result = self.run_modified_template("classic", trunk, new, "--require-semantic-graph")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(message, result.stderr)
+
+    def test_journal_flow_colors_need_explicit_custom_palette(self) -> None:
+        change = ('rx="0" fill="#FFFFFF"', 'rx="0" fill="#E7F1ED"')
+        rejected = self.run_modified_template("classic", *change)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertIn("flow node fill must be #FFFFFF", rejected.stderr)
+        accepted = self.run_modified_template("classic", *change, "--allow-custom-colors")
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+
+    def test_journal_flow_layout_rules_hold_with_custom_colors(self) -> None:
+        for name, old, new, message in (
+            ("classic", 'width="400"', 'width="380"', "do not share one vertical centerline"),
+            ("classic", 'width="440"', 'width="420"', "are not equal-width"),
+            ("units", 'rx="8"', 'rx="0"', "mix corner radii"),
+            ("stages", 'x="40" y=', 'x="30" y=', "do not share one x position"),
+        ):
+            with self.subTest(message=message):
+                result = self.run_modified_template(name, old, new, "--allow-custom-colors")
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(message, result.stderr)
 
@@ -206,41 +228,41 @@ class SvgDiagramValidatorTests(unittest.TestCase):
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300">
   <defs>
     <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-      <path d="M0 0 L8 4 L0 8 z" fill="#737B77" />
+      <path d="M0 0 L8 4 L0 8 z" fill="#262626" />
     </marker>
   </defs>
   <rect x="0" y="0" width="600" height="300" fill="#FFFFFF"
         data-role="canvas" data-category="covariate" data-tone="neutral" />
-  <text x="300" y="28" text-anchor="middle" fill="#333A37"
+  <text x="300" y="28" text-anchor="middle" fill="#262626"
         font-family="Arial, sans-serif" font-size="18" font-weight="700"
         data-role="figure-title">Two-panel architecture</text>
   <rect x="20" y="50" width="250" height="220" rx="4" fill="none"
-        stroke="#9FC7BB" stroke-width="1.2" data-role="panel"
+        stroke="#262626" stroke-width="1.2" data-role="panel"
         data-panel-id="left" data-tone="primary" />
   <rect x="35" y="75" width="220" height="175" rx="4" fill="#FFFFFF"
-        stroke="#D2D4D0" stroke-width="1.0" data-role="panel"
+        stroke="#BFBFBF" stroke-width="1.0" data-role="panel"
         data-panel-id="left_sub" data-panel="left" data-tone="neutral" />
   <g data-panel="left_sub">
-    <rect x="55" y="100" width="180" height="55" rx="4" fill="#E7F1ED"
-          stroke="#3D7467" stroke-width="1.2" data-role="card"
+    <rect x="55" y="100" width="180" height="55" rx="4" fill="#FFFFFF"
+          stroke="#262626" stroke-width="1.2" data-role="card"
           data-node-id="enc" data-category="exposure" data-tone="primary"
           data-layer="stage1" />
-    <text x="145" y="132" text-anchor="middle" fill="#28594F"
+    <text x="145" y="132" text-anchor="middle" fill="#262626"
           font-family="Arial, sans-serif" font-size="15" font-weight="600"
           data-role="node-title" data-category="exposure" data-tone="primary">Encoder</text>
   </g>
   <rect x="330" y="50" width="250" height="220" rx="4" fill="none"
-        stroke="#D8B57A" stroke-width="1.2" data-role="panel"
+        stroke="#8C8C8C" stroke-width="1.2" data-role="panel"
         data-panel-id="right" data-tone="secondary" />
-  <rect x="365" y="100" width="180" height="55" rx="4" fill="#F8F1E6"
-        stroke="#B98543" stroke-width="1.2" data-role="card"
+  <rect x="365" y="100" width="180" height="55" rx="4" fill="#F2F2F2"
+        stroke="#8C8C8C" stroke-width="1.2" data-role="card"
         data-panel="right" data-node-id="dec" data-category="outcome"
         data-tone="secondary" data-layer="stage2" />
-  <text x="455" y="132" text-anchor="middle" fill="#7A582E"
+  <text x="455" y="132" text-anchor="middle" fill="#262626"
         font-family="Arial, sans-serif" font-size="15" font-weight="600"
         data-panel="right" data-role="node-title" data-category="outcome"
         data-tone="secondary">Decoder</text>
-  <path d="M235 127 H365" fill="none" stroke="#737B77" stroke-width="1.5"
+  <path d="M235 127 H365" fill="none" stroke="#262626" stroke-width="1.5"
         marker-end="url(#arrow)" data-role="connector" data-arrow="true"
         data-source="enc" data-target="dec" data-relation="flow" />
 </svg>
@@ -266,11 +288,11 @@ class SvgDiagramValidatorTests(unittest.TestCase):
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 260">
   <rect x="0" y="0" width="500" height="260" fill="#FFFFFF" data-role="canvas" />
   <rect x="20" y="40" width="200" height="180" rx="4" fill="none"
-        stroke="#9FC7BB" stroke-width="1.2" data-role="panel" data-panel-id="p1" />
+        stroke="#262626" stroke-width="1.2" data-role="panel" data-panel-id="p1" />
   <rect x="260" y="40" width="200" height="180" rx="4" fill="none"
-        stroke="#D8B57A" stroke-width="1.2" data-role="panel" data-panel-id="p2" />
-  <rect x="150" y="80" width="100" height="50" rx="4" fill="#E7F1ED"
-        stroke="#3D7467" stroke-width="1.2" data-role="card" data-panel="p1"
+        stroke="#8C8C8C" stroke-width="1.2" data-role="panel" data-panel-id="p2" />
+  <rect x="150" y="80" width="100" height="50" rx="4" fill="#FFFFFF"
+        stroke="#262626" stroke-width="1.2" data-role="card" data-panel="p1"
         data-node-id="drift" />
 </svg>
 """

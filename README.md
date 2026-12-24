@@ -165,10 +165,11 @@ README 仅并排展示两份文档的第一页，Word 与 PDF 包含连续单栏
 <details>
 <summary><strong>svg-diagrams · 可编辑 SVG 图解</strong></summary>
 
-<a href="skills/svg-diagrams/assets/journal-flow-screening.svg"><img src="skills/svg-diagrams/assets/journal-flow-screening.svg" alt="可编辑的文献筛选流程 SVG" width="48%"></a>
-<a href="skills/svg-diagrams/assets/journal-flow-branching.svg"><img src="skills/svg-diagrams/assets/journal-flow-branching.svg" alt="可编辑的分支流程 SVG" width="48%"></a>
+<a href="skills/svg-diagrams/assets/journal-flow-classic.svg"><img src="skills/svg-diagrams/assets/journal-flow-classic.svg" alt="黑白经典式纳排流程 SVG" width="32%"></a>
+<a href="skills/svg-diagrams/assets/journal-flow-units.svg"><img src="skills/svg-diagrams/assets/journal-flow-units.svg" alt="多单位并列式纳排流程 SVG" width="32%"></a>
+<a href="skills/svg-diagrams/assets/journal-flow-stages.svg"><img src="skills/svg-diagrams/assets/journal-flow-stages.svg" alt="阶段标签式纳排流程 SVG" width="32%"></a>
 
-[筛选流程 SVG](skills/svg-diagrams/assets/journal-flow-screening.svg) · [分支流程 SVG](skills/svg-diagrams/assets/journal-flow-branching.svg) · [SVG 验证脚本](skills/svg-diagrams/scripts/validate_svg.py)
+[黑白经典式](skills/svg-diagrams/assets/journal-flow-classic.svg) · [多单位并列式](skills/svg-diagrams/assets/journal-flow-units.svg) · [阶段标签式](skills/svg-diagrams/assets/journal-flow-stages.svg) · [SVG 验证脚本](skills/svg-diagrams/scripts/validate_svg.py)
 
 </details>
 
