@@ -12,7 +12,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
-ASSETS = ROOT / "skills" / "svg-diagrams" / "assets"
+ASSETS = ROOT / "skills" / "svg-diagrams" / "assets" / "flow-examples"
 VALIDATOR = ROOT / "skills" / "svg-diagrams" / "scripts" / "validate_svg.py"
 
 
@@ -123,22 +123,28 @@ class SvgDiagramValidatorTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("required edge missing", result.stderr)
 
-    def test_shipped_templates_pass_strict_semantic_validation(self) -> None:
-        for name, edges in (("classic", 7), ("units", 4), ("stages", 6)):
-            result = self.run_validator(
-                ASSETS / f"journal-flow-{name}.svg",
-                "--profile", "journal-flow", "--purpose", "paper",
-                "--max-circles", "0", "--require-semantic-graph",
-            )
-            self.assertEqual(result.returncode, 0, f"{name}: {result.stderr}")
-            self.assertIn(f"semantic_edges={edges}", result.stdout)
+    def test_every_flow_example_passes_and_is_listed_in_the_library(self) -> None:
+        library = (ASSETS.parents[1] / "references" / "flow-style-library.md").read_text(
+            encoding="utf-8"
+        )
+        examples = sorted(ASSETS.glob("*.svg"))
+        self.assertTrue(examples)
+        for example in examples:
+            with self.subTest(example=example.name):
+                result = self.run_validator(
+                    example,
+                    "--profile", "journal-flow", "--purpose", "paper",
+                    "--max-circles", "0", "--require-semantic-graph",
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"flow-examples/{example.name}", library)
 
-    def run_modified_template(self, name: str, old: str, new: str, *args: str):
-        template = (ASSETS / f"journal-flow-{name}.svg").read_text(encoding="utf-8")
+    def run_modified_template(self, name: str, old: str, new: str, *args: str, count: int = 1):
+        template = (ASSETS / f"{name}.svg").read_text(encoding="utf-8")
         self.assertIn(old, template)
         with tempfile.TemporaryDirectory() as directory:
             svg = Path(directory) / "modified.svg"
-            svg.write_text(template.replace(old, new, 1), encoding="utf-8")
+            svg.write_text(template.replace(old, new, count), encoding="utf-8")
             return self.run_validator(svg, "--profile", "journal-flow", *args)
 
     def test_branch_trunk_must_be_arrowless_and_leave_a_real_node(self) -> None:
@@ -151,25 +157,44 @@ class SvgDiagramValidatorTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(message, result.stderr)
 
-    def test_journal_flow_colors_need_explicit_custom_palette(self) -> None:
-        change = ('rx="0" fill="#FFFFFF"', 'rx="0" fill="#E7F1ED"')
-        rejected = self.run_modified_template("classic", *change)
-        self.assertNotEqual(rejected.returncode, 0)
-        self.assertIn("flow node fill must be #FFFFFF", rejected.stderr)
-        accepted = self.run_modified_template("classic", *change, "--allow-custom-colors")
-        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+    def test_journal_flow_accepts_any_palette_used_consistently(self) -> None:
+        change = ('rx="0" fill="#FFFFFF"', 'rx="0" fill="#FBEFE3"')
+        consistent = self.run_modified_template("classic", *change, count=-1)
+        self.assertEqual(consistent.returncode, 0, consistent.stderr)
+        mixed = self.run_modified_template("classic", *change)
+        self.assertNotEqual(mixed.returncode, 0)
+        self.assertIn("flow-main uses inconsistent colors", mixed.stderr)
 
-    def test_journal_flow_layout_rules_hold_with_custom_colors(self) -> None:
+    def test_journal_flow_leaves_box_width_and_radius_to_the_design(self) -> None:
+        for old, new in (('width="300"', 'width="260"'), ('rx="0"', 'rx="8"')):
+            with self.subTest(new=new):
+                result = self.run_modified_template("classic", old, new)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_journal_flow_still_rejects_real_layout_errors(self) -> None:
         for name, old, new, message in (
-            ("classic", 'width="400"', 'width="380"', "do not share one vertical centerline"),
-            ("classic", 'width="440"', 'width="420"', "are not equal-width"),
-            ("units", 'rx="8"', 'rx="0"', "mix corner radii"),
-            ("stages", 'x="40" y=', 'x="30" y=', "do not share one x position"),
+            ("classic", 'x="30" y="350"', 'x="50" y="350"', "do not share one vertical centerline"),
+            ("classic", 'width="230"', 'width="210"', "are not equal-sized"),
+            ("classic", "M190 78 V350", "M190 78 L200 350", "not orthogonal"),
+            ("stages", 'x="30" y="42"', 'x="20" y="42"', "do not share one x position"),
         ):
             with self.subTest(message=message):
-                result = self.run_modified_template(name, old, new, "--allow-custom-colors")
+                result = self.run_modified_template(name, old, new)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(message, result.stderr)
+
+    def test_editorial_tone_colors_are_free_but_consistent(self) -> None:
+        recolored = editorial_svg().replace("#F2F2F2", "#E4ECE7")
+        mixed = recolored.replace('data-tone="secondary"', 'data-tone="primary"')
+        with tempfile.TemporaryDirectory() as directory:
+            svg = Path(directory) / "tones.svg"
+            svg.write_text(recolored, encoding="utf-8")
+            accepted = self.run_validator(svg, "--profile", "editorial")
+            self.assertEqual(accepted.returncode, 0, accepted.stderr)
+            svg.write_text(mixed, encoding="utf-8")
+            rejected = self.run_validator(svg, "--profile", "editorial")
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("uses inconsistent colors", rejected.stderr)
 
     def test_semantic_layer_does_not_force_equal_sizes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

@@ -52,7 +52,7 @@ Flat-fill contract: <需要纯色的区域与有限色板 | 整块纯色底和�
 Icon strategy: <正式研究流程/研究设计/技术路线/病例流转/方法架构固定为 none；图形摘要、机制示意或科普/教学插图只有在大型图形对象承担真实内容编码时才记录例外>
 Icon exception: <none，或大型对象 | 对应的真实对象/机制 | 删除后造成的内容损失>
 Icon constraints: no emoji, pictogram, clip-art, decorative small icon, stage icon, node icon, result-document icon, or icon used as a bullet
-Palette source: <现有模板或网页颜色；没有时流程图使用白底、黑灰细框和黑色连线，阶段标签或核心节点可用一种浅蓝强调色，真实警示或关键状态才加警示色>
+Palette source: <现有模板或网页颜色；没有时按内容选择黑白灰或单一低饱和色系，真实警示或关键状态才加警示色>
 Material and lighting: <有语义的材质与自然光线>
 Text (verbatim): <必须逐字呈现的短标签；无则写 none>
 Text selection: <身份标签 | 必要关系/条件 | 少量消歧限定语 | 移到正文/图注/长描述的解释；每项说明删除后会造成什么歧义>
@@ -162,7 +162,7 @@ GROUPS: <group ID={member IDs}, only for real containment; otherwise omit>.
 Render labels, not IDs. Draw every listed edge once with one unambiguous arrowhead. Keep branches beside their source and merges beside their target. If one row compresses labels, use two rows or unequal editorial regions.
 
 VISUAL DIRECTION
-<target ratio>; <surface and region separation>; white boxes with thin black borders and black connectors, one pale-blue accent only for stage labels or the core node, a warning hue only for a real exceptional state; regular-width type; natural node width; undistorted shapes; formal research flow uses text, numbering, boundaries and arrows only; verified method micro-visuals only when they encode actual input, transformation or output; <flat-fill contract when applicable>.
+<target ratio>; <surface and region separation>; <palette chosen for this content: black/white/gray or one low-saturation hue family>, a warning hue only for a real exceptional state; regular-width type; natural node width; undistorted shapes; formal research flow uses text, numbering, boundaries and arrows only; verified method micro-visuals only when they encode actual input, transformation or output; <flat-fill contract when applicable>.
 
 CONSTRAINTS
 Node and edge counts must match the lists; no added, duplicated, merged, inferred or omitted nodes or edges; no crossing arrows; no emoji, pictogram, clip-art, stage icon, node icon, result-document icon or decorative small symbol; no condensed type, non-uniform scaling, card wall, random scientific symbols, watermark, extra title, legend or pseudo-text.
@@ -172,7 +172,7 @@ Node and edge counts must match the lists; no added, duplicated, merged, inferre
 
 总览加局部结构只放大一个真正需要解释的部分，并用明确的引导线连接总体图中的位置与局部放大图。局部图中的小型图形必须表达真实操作；不得用伪统计图、无数值坐标、随机热图或通用占位图填空。
 
-样本纳排、CONSORT 和病例流转图先按 [纳排流程版式](../../svg-diagrams/references/layout-recipes.md) 第 2 节选择黑白经典式、多单位并列式或阶段标签式，并把所选版式写入提示词；该节只提供版式，不改变使用 imagegen 的条件。对这些图和其它包含数字的图，逐项比对全部数字、原因和分支。错误时只用 imagegen 修改完整成图；用户已经提供且确有帮助的可选参考图可在任一轮使用，不为使用参考图单独增加一轮。最多定向修改两轮；第二次修改后保存当前结果，分别披露内容硬伤和审美问题，再由用户决定是否继续，不自动重生整图或改用 SVG。
+样本纳排、CONSORT 和病例流转图先从 [流程图样式参考库](../../svg-diagrams/references/flow-style-library.md) 按内容选用或混合做法，也可另行设计，并把结构、对齐、线条、配色和数字写法具体写入提示词；该库只供参考，不改变使用 imagegen 的条件。对这些图和其它包含数字的图，逐项比对全部数字、原因和分支。错误时只用 imagegen 修改完整成图；用户已经提供且确有帮助的可选参考图可在任一轮使用，不为使用参考图单独增加一轮。最多定向修改两轮；第二次修改后保存当前结果，分别披露内容硬伤和审美问题，再由用户决定是否继续，不自动重生整图或改用 SVG。
 
 ### 科研技术路线补充
 

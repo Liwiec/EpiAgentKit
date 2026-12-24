@@ -165,11 +165,11 @@ README 仅并排展示两份文档的第一页，Word 与 PDF 包含连续单栏
 <details>
 <summary><strong>svg-diagrams · 可编辑 SVG 图解</strong></summary>
 
-<a href="skills/svg-diagrams/assets/journal-flow-classic.svg"><img src="skills/svg-diagrams/assets/journal-flow-classic.svg" alt="黑白经典式纳排流程 SVG" width="32%"></a>
-<a href="skills/svg-diagrams/assets/journal-flow-units.svg"><img src="skills/svg-diagrams/assets/journal-flow-units.svg" alt="多单位并列式纳排流程 SVG" width="32%"></a>
-<a href="skills/svg-diagrams/assets/journal-flow-stages.svg"><img src="skills/svg-diagrams/assets/journal-flow-stages.svg" alt="阶段标签式纳排流程 SVG" width="32%"></a>
+<a href="skills/svg-diagrams/assets/flow-examples/classic.svg"><img src="skills/svg-diagrams/assets/flow-examples/classic.svg" alt="黑白经典式流程图示例" width="32%"></a>
+<a href="skills/svg-diagrams/assets/flow-examples/stages.svg"><img src="skills/svg-diagrams/assets/flow-examples/stages.svg" alt="阶段标签式流程图示例" width="32%"></a>
+<a href="skills/svg-diagrams/assets/flow-examples/side-analysis.svg"><img src="skills/svg-diagrams/assets/flow-examples/side-analysis.svg" alt="旁支分析式流程图示例" width="32%"></a>
 
-[黑白经典式](skills/svg-diagrams/assets/journal-flow-classic.svg) · [多单位并列式](skills/svg-diagrams/assets/journal-flow-units.svg) · [阶段标签式](skills/svg-diagrams/assets/journal-flow-stages.svg) · [SVG 验证脚本](skills/svg-diagrams/scripts/validate_svg.py)
+[流程图样式参考库（8 种示例及论文来源）](skills/svg-diagrams/references/flow-style-library.md) · [SVG 验证脚本](skills/svg-diagrams/scripts/validate_svg.py)
 
 </details>
 

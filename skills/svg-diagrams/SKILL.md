@@ -29,14 +29,14 @@ description: "创建或修改精确、可编辑的 SVG 非统计图解。仅用�
 - 每次生成或重绘前完整阅读 `references/design-system.md`。
 - 使用层级汇聚、证据谱系、嵌套样本结构或多面板架构时，再读 `references/layout-recipes.md` 对应章节（含 6.5 两级面板标定）。
 - 内容尚未结构化时，用 `references/request-template.md` 整理，不向图中补写来源没有的信息。
-- 生成队列筛选或末端结局分支时，先读 `references/layout-recipes.md` 第 2 节选择黑白经典式、多单位并列式或阶段标签式，再从对应模板的几何结构起步；替换内容并按实际信息量重算画布和坐标，不原样套用示例数字。
+- 生成队列筛选或末端结局分支时，先读 `references/flow-style-library.md` 与 `references/layout-recipes.md` 第 2 节，按本次内容借鉴、混合示例或另行设计；示例不是固定模板，不要求各图样式一致。
 
 ## 工作流
 
 1. 确认内容要求：列出最终用于论文、PPT、报告还是网页，以及图片类型、语言、节点 ID、唯一图内标题、类别、层级和关系。独立科研内容图默认只保留一个标题，不添加副标题、英文眉题、版本状态、来源摘要、实现说明或页脚状态条；页面已有标题时图内不再放标题。用于说明研究内容的图必须包含理解结构所需的准确短标签；hero、封面和氛围图不属于本技能的默认输出。标题、数字和方向均不得擅自生成。
 2. 选择视觉配置：队列筛选、样本纳排、CONSORT 或病例流转使用 `journal-flow`；概念机制、技术路线、层级结构、包含关系、时间轴、矩阵和系统架构使用 `editorial`。不得把多色概念卡片用于研究对象筛选流程，也不得把任何固定配色和框形机械套到其它图类。
 3. 审查模板并确定信息关系：先列出模板必须保留的比例、品牌、字体、色彩、安全区和必要组件，再根据内容选择 A 层级汇聚、B 谱系时间轴、C 嵌套包含、线性流程、矩阵、机制或架构。区域数量、阅读方向、视觉重点、密度和留白按内容重新确定；不得先选好看的模板再硬塞内容。
-4. 分配语义样式：所有图先采用期刊队列图的共同语法，即白底、黑灰细边框、常规正文和几何优先。默认只用黑白灰，核心节点或阶段可用一种浅蓝强调色；只有真实警示、失败、异常、不良结局或必须单独识别的关键状态才用警示色，普通排除步骤不标红。用户或目标模板已指定配色时以其为准。
+4. 分配语义样式：所有图先采用期刊队列图的共同语法，即白底、细边框、常规正文和几何优先。用户或目标模板已指定配色时以其为准，否则按内容选择黑白灰或单一低饱和色系，不固定使用同一套颜色；只有真实警示、失败、异常、不良结局或必须单独识别的关键状态才用警示色，普通排除步骤不标红。
 5. 计算自然几何：先记录各区域适合横向、纵向、近方形、回环还是多输入汇聚，再确定画布、边距、轨道、节点宽高、连线通道和连接点。不同形状不能在一排等宽栏中成立时，改用双行主链、大小不同的编辑分区、分区组合图或总览与详图；不得通过超宽画布、窄字、压扁图元或高窄卡片维持单行。复杂多面板图先标定各面板容器边界，再在面板局部归一化坐标 `(u, v, uw, vh) ∈ [0, 1]` 内布置子元素（见 `references/layout-recipes.md` 6.5）。`data-layer` 只表示语义层，只有应当等尺寸的同类节点才共享 `data-size-group`。
 6. 生成 SVG：使用原生元素和可编辑文字，不得嵌入整张参考位图冒充矢量重建。节点写入唯一 `data-node-id`；多面板容器写入 `data-role="panel" data-panel-id="..."`，面板内元素或其父 `<g>` 写入 `data-panel="<面板ID>"`；直接表达事实关系的连线写入 `data-source`、`data-target` 和 `data-relation`，分叉前共用的无箭头干线按 [布局参考](references/layout-recipes.md) 写为 `branch-trunk`；视觉样式元素同时写入 `data-role`、`data-category`、`data-tone` 和 `data-layer`。避免 `foreignObject`、外部 CSS、网络字体和滤镜。
 7. 导出预览：SVG 是当前源文件，同时生成同名 PNG。按最终毫米宽度和目标 ppi 计算最低像素宽度，公式为 `像素 = 毫米 ÷ 25.4 × ppi`；记录实际像素、目标毫米宽度、有效 ppi 和 DPI 元数据。仅改写 DPI 元数据或插值放大不计为达到印刷清晰度。期刊要求 PDF/EMF 时从 SVG 派生，不反向从 PNG 描摹。
@@ -52,13 +52,13 @@ description: "创建或修改精确、可编辑的 SVG 非统计图解。仅用�
 | 线性/分支流程 | 明确顺序、决策或处理阶段 | 只有概念归属而无顺序 |
 | 矩阵/架构 | 行列比较、模块边界和输入处理输出 | 少量节点可用更简单结构表达 |
 
-队列筛选和样本纳排不是 A 型概念汇聚图。它们采用一条纵向主线，排除框在右侧接出，末端按分组或分析集分支；需要时叠加单位行和左侧阶段标签。
+队列筛选和样本纳排不是 A 型概念汇聚图。它们通常以纵向主线表示保留的对象，再按内容安排排除、并行来源、匹配、旁支分析或随访。
 
 ## 图类选择
 
 | 图类 | 默认结构 | 主要视觉线索 |
 | --- | --- | --- |
-| 队列筛选、CONSORT | `journal-flow` 纵向主线或末端分支 | 白底黑框，靠位置和缩进区分主线与排除；可加阶段标签 |
+| 队列筛选、CONSORT | `journal-flow`，结构与外观参考样式库 | 主线、排除和分析靠位置、标题与线型区分 |
 | 概念框架、机制图 | A 汇聚或左中右机制轨道 | 核心节点强调、位置主次、共享母线 |
 | 技术路线、处理流程 | 线性或分阶段流程 | 阶段分组、统一步骤框、正交箭头 |
 | 层级图、组织结构 | 树形或分层容器 | 层级缩进、父子边界、同级共线 |
@@ -82,9 +82,9 @@ description: "创建或修改精确、可编辑的 SVG 非统计图解。仅用�
 默认样式细则以 `references/design-system.md` 为准；执行时重点守住以下约束：
 
 - 只保留一个视觉主张，不添加英文眉题、画布副标题、装饰圆点、无语义图标或背景大色块；独立科研内容图仅保留一个 `data-role="figure-title"`，所在页面已有标题时图内不再放标题。节点副标题仅在来源确有次级说明时使用。
-- 全图白底、黑灰细边框和常规正文（`editorial` 圆角 2 至 8 px，柔和概念图最多 10 px；`journal-flow` 0 至 10 px 且全图一致）；强调靠字重、位置、边界和留白，不按变量类别逐框换色。
-- 同层等宽等高、共线对齐、等距留白；序号与标题第一行垂直居中对齐；分支与组标题不小于正文；包含关系图同心等差内边距且层标题与样本量共基线；连线走正交或短曲线。
-- 中文字体按顺序声明思源黑体、苹方或微软雅黑回退链，英文使用 Arial/Helvetica，不依赖单机字体。
+- 全图白底、细边框和常规正文（`editorial` 圆角 2 至 8 px，柔和概念图最多 10 px；`journal-flow` 0 至 10 px）；强调靠字重、位置、边界和留白，不按变量类别逐框换色。
+- `editorial` 同层等宽等高、共线对齐、等距留白，`journal-flow` 的框可随内容变化；序号与标题第一行垂直居中对齐；分支与组标题不小于正文；包含关系图同心等差内边距且层标题与样本量共基线；连线走正交或短曲线。
+- 中文字体按顺序声明思源黑体、苹方或微软雅黑回退链，英文使用 Arial/Helvetica；目标论文使用衬线字体时改用 Times New Roman 与宋体回退链，不依赖单机字体。
 
 ## 语义元数据
 
@@ -93,12 +93,12 @@ description: "创建或修改精确、可编辑的 SVG 非统计图解。仅用�
 - 画布与唯一标题：`data-role="canvas"`、`data-role="figure-title"`
 - 多面板容器与归属：`data-role="panel" data-panel-id="..."`（嵌套子面板加 `data-panel="<父面板ID>"`）；面板内子元素或其父 `<g>` 写 `data-panel="<面板ID>"`
 - 卡片或嵌套层：`data-role="card|nested-layer" data-node-id="..." data-category="..." data-tone="primary|secondary|accent|critical|neutral" data-layer="..."`；确需等尺寸的同类节点共享 `data-size-group`
-- 期刊研究流程：`data-role="flow-main|flow-exclusion|flow-terminal" data-node-id="..." data-layer="..."`；阶段标签写 `data-role="flow-stage"`，不作为关系节点
+- 期刊研究流程：`data-role="flow-main|flow-exclusion|flow-terminal|flow-note" data-node-id="..." data-layer="..."`；阶段标签写 `data-role="flow-stage"`，不作为关系节点
 - 标题、副标题与轴：`data-role="node-title|node-subtitle"`（含 `data-category`、`data-tone`）、`data-role="axis|axis-tick"`
 - 事实关系连线：`data-role="connector" data-source="..." data-target="..." data-relation="..." data-arrow="true|false"`
 - 可选 PPT 装饰：`data-role="decoration"`；论文图禁止该角色。
 
-语义类别固定为 `biology`、`exposure`、`covariate`、`risk`、`outcome`、`nonlinear`，仅用于机器识别；外观颜色由 `data-tone` 决定，具体令牌见 `references/design-system.md`。
+语义类别固定为 `biology`、`exposure`、`covariate`、`risk`、`outcome`、`nonlinear`，仅用于机器识别；`data-tone` 表示阅读角色，选色要求见 `references/design-system.md`。
 
 ## 与论文、报告和 PPT 的衔接
 
