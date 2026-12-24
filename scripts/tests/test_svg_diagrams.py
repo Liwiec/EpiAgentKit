@@ -183,6 +183,30 @@ class SvgDiagramValidatorTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(message, result.stderr)
 
+    def test_text_crowding_its_box_edge_fails(self) -> None:
+        for name, old, new in (
+            ("classic", ">n=251，32%<", ">短疗程组共 251 人，占全部纳入患者的 32%<"),
+            ("stages", ">随访<", ">Follow-up assessments<"),
+            ("classic", ">n=251，32%<", '><tspan x="145" dy="0">短疗程组共 251 人，占全部纳入患者的 32%</tspan><'),
+        ):
+            with self.subTest(new=new):
+                result = self.run_modified_template(name, old, new)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("text too close to box edge", result.stderr)
+
+    def test_crowded_boxes_fail_even_when_only_corners_are_near(self) -> None:
+        def nodes(x: int, y: int) -> str:
+            moved = f'x="{x}" y="{y}" width="150" height="70"'
+            return editorial_svg().replace('x="225" y="70" width="150" height="70"', moved)
+
+        with tempfile.TemporaryDirectory() as directory:
+            svg = Path(directory) / "gap.svg"
+            for x, y, ok in ((160, 70, False), (160, 128, False), (175, 70, True), (155, 70, True)):
+                with self.subTest(x=x, y=y):
+                    svg.write_text(nodes(x, y), encoding="utf-8")
+                    result = self.run_validator(svg, "--profile", "editorial")
+                    self.assertEqual("boxes too close" not in result.stderr, ok, result.stderr)
+
     def test_editorial_tone_colors_are_free_but_consistent(self) -> None:
         recolored = editorial_svg().replace("#F2F2F2", "#E4ECE7")
         mixed = recolored.replace('data-tone="secondary"', 'data-tone="primary"')

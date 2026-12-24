@@ -6,8 +6,10 @@ from __future__ import annotations
 import argparse
 import math
 import re
+import statistics
 import struct
 import sys
+import unicodedata
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from pathlib import Path
@@ -44,6 +46,26 @@ COLLISION_NODE_ROLES = {
 }
 FULL_CANVAS_IMAGE_RATIO = 0.80
 GEOMETRY_TOLERANCE = 1e-6
+# Both limits are multiples of font size, so they hold at any canvas scale.
+MIN_TEXT_PADDING_EM = 0.4
+MIN_NODE_GAP_EM = 0.75
+# Advance widths of Arial and Times New Roman for ASCII 32 to 126, in 1/1000 em.
+SANS_WIDTHS = (
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
+    1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
+    333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
+    556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
+)
+SERIF_WIDTHS = (
+    250, 333, 408, 500, 500, 833, 778, 180, 333, 333, 500, 564, 250, 333, 250, 278,
+    500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 278, 278, 564, 564, 564, 444,
+    921, 722, 667, 667, 722, 611, 556, 722, 722, 333, 389, 722, 611, 889, 722, 722,
+    556, 722, 667, 556, 611, 722, 722, 944, 722, 722, 611, 333, 278, 333, 469, 500,
+    333, 444, 500, 444, 500, 444, 333, 500, 500, 278, 278, 500, 278, 778, 500, 500,
+    500, 500, 333, 389, 278, 500, 500, 722, 500, 500, 444, 480, 200, 480, 541,
+)
 
 
 Box = tuple[float, float, float, float]
@@ -786,6 +808,112 @@ def size_group_problems(
     return problems
 
 
+def text_width(text: str, size: float, weight: float, family: str) -> float:
+    """Estimate rendered width from font metrics; fallback fonts can differ by a few percent."""
+    widths = SANS_WIDTHS if "sans" in family.lower() else SERIF_WIDTHS
+    bold = 1.06 if weight >= 600 else 1.0
+    units = 0.0
+    for char in text:
+        if " " <= char <= "~":
+            units += widths[ord(char) - 32] * bold
+        elif unicodedata.east_asian_width(char) in {"W", "F"}:
+            units += 1000
+        elif not unicodedata.combining(char):
+            units += 550
+    return units / 1000 * size
+
+
+def text_lines(root: ET.Element) -> list[tuple[str, Box, float]]:
+    """Return (text, estimated bounds, font size) per visual line, skipping transformed groups."""
+    lines: list[tuple[str, Box, float]] = []
+
+    def styled(element: ET.Element, inherited: dict[str, str]) -> dict[str, str]:
+        names = ("font-size", "font-weight", "font-family", "text-anchor", "dominant-baseline")
+        return inherited | {name: value for name in names if (value := prop(element, name))}
+
+    def add(text: str, x: float, y: float, style: dict[str, str]) -> None:
+        text = " ".join(text.split())
+        size = number(style.get("font-size"))
+        if not text or not size:
+            return
+        raw_weight = style.get("font-weight", "400")
+        weight = 700.0 if raw_weight == "bold" else number(raw_weight) or 400.0
+        width = text_width(text, size, weight, style.get("font-family", ""))
+        left = x - width * {"middle": 0.5, "end": 1.0}.get(style.get("text-anchor", ""), 0.0)
+        if style.get("dominant-baseline") in {"middle", "central"}:
+            y += 0.35 * size
+        lines.append((text, (left, y - 0.72 * size, left + width, y + 0.21 * size), size))
+
+    def walk(element: ET.Element, inherited: dict[str, str]) -> None:
+        if element.get("transform") or local_name(element.tag) == "defs":
+            return
+        style = styled(element, inherited)
+        if local_name(element.tag) != "text":
+            for child in element:
+                walk(child, style)
+            return
+        x, y = number(element.get("x")) or 0.0, number(element.get("y")) or 0.0
+        text, line_style = element.text or "", style
+        for child in element:
+            # A <tspan> with its own position starts a line; otherwise it continues the current one.
+            if any(child.get(name) for name in ("x", "y", "dy")):
+                add(text, x, y, line_style)
+                text, line_style = "", styled(child, style)
+                size = number(line_style.get("font-size")) or 0.0
+                x = number(child.get("x")) if child.get("x") else x
+                y = number(child.get("y")) if child.get("y") else y
+                shift = number(child.get("dy")) or 0.0
+                y += shift * size if (child.get("dy") or "").strip().endswith("em") else shift
+            text += "".join(child.itertext()) + (child.tail or "")
+        add(text, x, y, line_style)
+
+    walk(root, {})
+    return lines
+
+
+def validate_spacing(root: ET.Element, profile: str) -> list[str]:
+    """Report text crowding its box border and boxes crowding each other."""
+    problems: list[str] = []
+    nodes = [
+        (bounds, element_label(element))
+        for element in root.iter()
+        if element.get("data-role") in COLLISION_NODE_ROLES
+        and (bounds := element_bounds(element)) is not None
+    ]
+    lines = text_lines(root)
+
+    for text, (left, top, right, bottom), size in lines:
+        center_y = (top + bottom) / 2
+        for box, label in nodes:
+            overlap = min(right, box[2]) - max(left, box[0])
+            if not box[1] <= center_y <= box[3] or overlap < (right - left) / 2:
+                continue
+            padding = min(left - box[0], box[2] - right, top - box[1], box[3] - bottom)
+            if padding < MIN_TEXT_PADDING_EM * size:
+                problems.append(
+                    f"text too close to box edge: {text!r} in {label} has about {padding:.1f} px, "
+                    f"needs {MIN_TEXT_PADDING_EM * size:.1f}; widen the box or shorten the text"
+                )
+
+    if not lines:
+        return problems
+    min_gap = MIN_NODE_GAP_EM * statistics.median(size for _, _, size in lines)
+    for i, (first, label_a) in enumerate(nodes):
+        for second, label_b in nodes[i + 1 :]:
+            gap_x = max(first[0], second[0]) - min(first[2], second[2])
+            gap_y = max(first[1], second[1]) - min(first[3], second[3])
+            gap = max(gap_x, gap_y)
+            # Overlaps are reported by the layout check; editorial grid cells may share an edge.
+            if gap < 0 or (profile == "editorial" and gap <= GEOMETRY_TOLERANCE):
+                continue
+            if gap < min_gap - GEOMETRY_TOLERANCE:
+                problems.append(
+                    f"boxes too close: {label_a}, {label_b} are {gap:.1f} px apart, "
+                    f"need {min_gap:.1f}"
+                )
+    return problems
+
+
 def validate_editorial(
     root: ET.Element,
     purpose: str | None,
@@ -1193,6 +1321,8 @@ def main() -> int:
     )
     problems.extend(preview_problems)
 
+    if args.profile:
+        problems.extend(validate_spacing(root, args.profile))
     if args.profile == "editorial":
         problems.extend(
             validate_editorial(
