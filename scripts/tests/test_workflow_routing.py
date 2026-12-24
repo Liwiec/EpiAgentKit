@@ -1190,8 +1190,19 @@ class WorkflowRoutingTests(unittest.TestCase):
             "用户明确要求、PROTOCOL/SAP 预设",
             "不得把它们当作普通描述、回归、代码修复或模型复现的默认防御性检查",
             "未生成这些不适用产物不构成缺项",
+            "防御性分析指既不回答研究问题",
+            "描述统计同样适用",
+            "先列给用户决定是否保留",
         ):
             self.assertIn(fragment, principles)
+        self.assertIn(
+            "按 `biostat-principles` 第 2 节的防御性分析处理",
+            (ROOT / "skills/r-biostats/references/descriptive.md").read_text(encoding="utf-8"),
+        )
+        self.assertNotIn(
+            "字段不适用时说明原因",
+            (ROOT / "skills/epi-study-design/references/protocol-sap-specification.md").read_text(encoding="utf-8"),
+        )
 
     def test_r_is_primary_and_python_requires_an_explicit_contract(self) -> None:
         cases = {
