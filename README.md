@@ -169,7 +169,7 @@ README 仅并排展示两份文档的第一页，Word 与 PDF 包含连续单栏
 <a href="skills/svg-diagrams/assets/flow-examples/stages.svg"><img src="skills/svg-diagrams/assets/flow-examples/stages.svg" alt="阶段标签式流程图示例" width="32%"></a>
 <a href="skills/svg-diagrams/assets/flow-examples/side-analysis.svg"><img src="skills/svg-diagrams/assets/flow-examples/side-analysis.svg" alt="旁支分析式流程图示例" width="32%"></a>
 
-[流程图样式参考库（8 种示例及论文来源）](skills/svg-diagrams/references/flow-style-library.md) · [SVG 验证脚本](skills/svg-diagrams/scripts/validate_svg.py)
+[流程图样式参考库（10 种示例及论文来源）](skills/svg-diagrams/references/flow-style-library.md) · [SVG 验证脚本](skills/svg-diagrams/scripts/validate_svg.py)
 
 </details>
 
