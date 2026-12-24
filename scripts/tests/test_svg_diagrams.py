@@ -162,8 +162,18 @@ class SvgDiagramValidatorTests(unittest.TestCase):
         consistent = self.run_modified_template("classic", *change, count=-1)
         self.assertEqual(consistent.returncode, 0, consistent.stderr)
         mixed = self.run_modified_template("classic", *change)
-        self.assertNotEqual(mixed.returncode, 0)
-        self.assertIn("flow-main uses inconsistent colors", mixed.stderr)
+        self.assertEqual(mixed.returncode, 0, mixed.stderr)
+        self.assertIn("flow-main uses inconsistent colors", mixed.stdout)
+
+    def test_journal_flow_style_preferences_are_suggestions(self) -> None:
+        for name, old, new, message in (
+            ("classic", 'rx="0"', 'rx="14"', "radius is usually 0 to 10 px"),
+            ("stages", 'x="30" y="42"', 'x="20" y="42"', "do not share one x position"),
+        ):
+            with self.subTest(message=message):
+                result = self.run_modified_template(name, old, new)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(message, result.stdout)
 
     def test_journal_flow_leaves_box_width_and_radius_to_the_design(self) -> None:
         for old, new in (('width="300"', 'width="260"'), ('rx="0"', 'rx="8"')):
@@ -176,7 +186,6 @@ class SvgDiagramValidatorTests(unittest.TestCase):
             ("classic", 'x="30" y="350"', 'x="50" y="350"', "do not share one vertical centerline"),
             ("classic", 'width="230"', 'width="210"', "are not equal-sized"),
             ("classic", "M190 78 V350", "M190 78 L200 350", "not orthogonal"),
-            ("stages", 'x="30" y="42"', 'x="20" y="42"', "do not share one x position"),
         ):
             with self.subTest(message=message):
                 result = self.run_modified_template(name, old, new)

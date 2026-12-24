@@ -1086,9 +1086,10 @@ def validate_journal_flow(
     purpose: str | None,
     min_font_size: float | None,
     allow_diagonal: bool,
-) -> list[str]:
-    """Check cohort flow diagrams for errors and in-figure consistency, not for one look."""
+) -> tuple[list[str], list[str]]:
+    """Return errors, plus style suggestions that a deliberate design may ignore."""
     problems: list[str] = []
+    suggestions: list[str] = []
     canvases = 0
     flow_nodes = 0
     main_centers: dict[str, set[float]] = defaultdict(set)
@@ -1134,7 +1135,7 @@ def validate_journal_flow(
                 problems.append(f"flow node needs numeric x, width, and height: {label}")
                 continue
             if not 0 <= radius <= 10:
-                problems.append(f"flow node radius must be 0 to 10 px on {label}")
+                suggestions.append(f"flow node radius is usually 0 to 10 px on {label}")
             if stroke_width is None or not 1.0 <= stroke_width <= 2.0:
                 problems.append(f"flow node border must be 1 to 2 px on {label}")
             tone = element.get("data-tone")
@@ -1194,11 +1195,11 @@ def validate_journal_flow(
                 f"centerline: {sorted(centers)}"
             )
     if len(stage_columns) > 1:
-        problems.append("flow-stage labels do not share one x position and width")
+        suggestions.append("flow-stage labels do not share one x position and width")
     problems.extend(size_group_problems(size_groups))
-    problems.extend(style_conflicts(styles))
+    suggestions.extend(style_conflicts(styles))
 
-    return problems
+    return problems, suggestions
 
 
 def main() -> int:
@@ -1336,14 +1337,15 @@ def main() -> int:
             )
         )
     elif args.profile == "journal-flow":
-        problems.extend(
-            validate_journal_flow(
-                root,
-                args.purpose,
-                args.min_font_size,
-                args.allow_diagonal_connectors,
-            )
+        flow_problems, suggestions = validate_journal_flow(
+            root,
+            args.purpose,
+            args.min_font_size,
+            args.allow_diagonal_connectors,
         )
+        problems.extend(flow_problems)
+        for suggestion in suggestions:
+            print(f"Suggestion (does not fail validation): {suggestion}")
 
     if problems:
         return report(problems)
