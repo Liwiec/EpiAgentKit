@@ -20,6 +20,7 @@ description: "用 Python 完成生物统计清洗、描述、回归、生存、�
 
 - 新增、修改或重构 Python 代码前先读 [代码风格](references/code-style.md)，按其组织分析主线、读入类型、连接防错和结果提取；项目已有规范时沿用项目规范。
 - 沿用项目风格，按代码风格细则判断函数边界与检查位置；原始数据只读。
+- 写出整理后的数据前必须读 [整理数据的文件与版本](../biostat-principles/references/data-output.md)，用 [scripts/research_data.py](scripts/research_data.py) 生成一个 CSV 和一个 Excel，并在完成前清理中间文件和多余旧版。
 - 只有随机抽样、模拟、重采样、数据拆分或随机算法固定并记录种子。
 - 代码含可拆分且耗时较长的计算（bootstrap、置换、模拟、交叉验证、多重插补、批量模型、逐文件处理）时，编写前必须读 [并行计算与本机算力](../biostat-principles/references/parallel-computing.md)，默认用 `joblib` 或 `concurrent.futures` 按可用核数并行或设置库自带 `n_jobs`/线程参数，用 `SeedSequence` 按任务分配种子，并完成串并行一致性检查。
 - 普通 Python 包缺失时按 `biostat-principles` 的依赖政策在项目隔离环境补齐；失败不得静默换包、换方法或换语言。
