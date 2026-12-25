@@ -19,16 +19,20 @@ from openpyxl.utils import get_column_letter
 FIELDS = ("name", "label", "group", "unit", "note")
 OVERVIEW_FROM = 31  # 变量达到此数时加入类别总览
 COLORS = (
-    "BDD7EE", "F8CBAD", "C6E0B4", "FFE699", "D9C3EC", "A9E3DD", "FFB3B3", "E2C48D",
-    "9DC3E6", "F4B183", "A9D18E", "F4E04D", "F7B6D2", "8FD9F0", "D5B8A0", "B4C7F7",
+    "BDD7EE", "E2C48D", "FFE699", "F8CBAD", "C6E0B4", "D9C3EC", "FFB3B3", "A9E3DD",
+    "F4E04D", "9DC3E6", "F4B183", "F7B6D2", "A9D18E", "FF9F9F", "FFD966", "B4C7F7",
+    "D5B8A0", "8FD9F0", "E6E08A", "C5A3D9", "C9D3DC", "8CD6A8",
 )
 KEY_COLOR = "D9D9D9"
 FONT = "微软雅黑"
 EDGE = Border(*[Side(style="thin", color="BFBFBF")] * 4)
 
 
-def write_research_data(data, dictionary, stem, keys):
-    """data 和 dictionary 为 DataFrame 或字典列表，stem 为不含扩展名的路径，keys 为编号列的英文名。"""
+def write_research_data(data, dictionary, stem, keys, extra=None):
+    """data 和 dictionary 为 DataFrame 或字典列表，stem 为不含扩展名的路径，keys 为编号列的英文名。
+
+    dictionary 中 review_only 为真的变量只写入 Excel。extra 为附加工作表：{工作表名: 表格}。
+    """
     rows, about = _records(data), _records(dictionary)
     about = _arrange(rows, about, list(keys))
     stem = Path(stem)
@@ -43,9 +47,11 @@ def write_research_data(data, dictionary, stem, keys):
     _variables(book, about, colors, rows, len(sheets) > 1)
     for sheet in sheets:
         _data(book, sheet, [v for v in about if v["name"] in keys or v["sheet"] == sheet], colors, rows, len(keys))
+    for title, table in (extra or {}).items():
+        _extra(book, title, _records(table))
     book.save(workbook_path)
 
-    names = [v["name"] for v in about]
+    names = [v["name"] for v in about if not v.get("review_only")]
     with csv_path.open("w", encoding="utf-8-sig", newline="") as file:
         out = csv.writer(file, lineterminator="\n")
         out.writerow(names)
@@ -87,6 +93,8 @@ def _arrange(rows, about, keys):
         raise ValueError(f"数据与变量说明不一致：{sorted(set(names) ^ set(columns))}")
     if missing := set(keys) - set(names):
         raise ValueError(f"编号列不存在：{sorted(missing)}")
+    if all(v.get("review_only") for v in about if v["name"] in keys):
+        raise ValueError("至少一个编号列须写入 CSV，才能与 Excel 对应")
     labels = [(None if v["name"] in keys else v["sheet"], v["label"]) for v in about]
     if len(set(labels)) < len(labels):
         raise ValueError(f"中文变量名重复：{sorted({b for a, b in labels if labels.count((a, b)) > 1})}")
@@ -136,7 +144,7 @@ def _overview(book, about, colors, show_sheet):
         labels, color = [v["label"] for v in members], colors[group]
         sheet.append([_cell(sheet, table, color, center=True)] * show_sheet + [
             _cell(sheet, group, color, bold=True), _cell(sheet, len(labels), color, center=True),
-            _cell(sheet, "、".join(labels), color)])
+            _cell(sheet, "、".join(labels[:12]) + (f" 等 {len(labels)} 个" if len(labels) > 12 else ""), color)])
 
 
 def _variables(book, about, colors, rows, show_sheet):
@@ -150,7 +158,7 @@ def _variables(book, about, colors, rows, show_sheet):
         binary = filled and all(x in (0, 1) and not isinstance(x, str) for x in filled)
         color = colors[v["group"]]
         sheet.append([_cell(sheet, v["sheet"], color, center=True)] * show_sheet + [
-            _cell(sheet, v["group"], color), _cell(sheet, v["label"], color, bold=True), _cell(sheet, v["name"], color),
+            _cell(sheet, v["group"], color), _cell(sheet, v["label"], color, bold=True), _cell(sheet, "不写入 CSV" if v.get("review_only") else v["name"], color),
             _cell(sheet, v["unit"], color, center=True), _cell(sheet, v["note"], color),
             _cell(sheet, len(filled) / len(rows), color, center=True, form="0.0%"),
             _cell(sheet, sum(filled) / len(filled) if binary else None, color, center=True, form="0.0%")])
@@ -177,6 +185,17 @@ def _data(book, title, about, colors, rows, key_count):
             f"{first}:{get_column_letter(end)}{last_row}", Rule(type="expression", dxf=style, formula=[f"LEN({first})>0"]))
         start = end + 1
     sheet.auto_filter.ref = f"A2:{get_column_letter(len(about))}{last_row}"
+
+
+def _extra(book, title, rows):
+    """汇总、待核对记录等附加表，表头加粗，不着色。"""
+    sheet = book.create_sheet(title)
+    names = list(rows[0])
+    _widths(sheet, [_width(name, rows) for name in names])
+    sheet.freeze_panes = "A2"
+    sheet.append([_cell(sheet, name, bold=True, center=True) for name in names])
+    for row in rows:
+        sheet.append([_cell(sheet, row[name]) for name in names])
 
 
 def _width(name, rows):

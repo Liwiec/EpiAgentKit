@@ -8,13 +8,14 @@
 
 | 文件 | 使用者 | 形式 |
 | --- | --- | --- |
-| `<名称>_v<版本>.csv` | 程序 | 一个 CSV，英文 `snake_case` 列名，含全部变量，不带格式 |
+| `<名称>_v<版本>.csv` | 程序 | 一个 CSV，英文 `snake_case` 列名，含全部分析变量，不带格式 |
 | `<名称>_v<版本>.xlsx` | 研究者 | 一个 Excel，中文变量名，按类别排列和着色，附变量说明 |
 
 - 程序只读 CSV，Excel 只供审阅。研究者在 Excel 中提出的修改，写回整理脚本后重新生成两份文件。
+- 姓名、住院号、身份证号、电话等可直接识别个人的内容不写入 CSV，只在研究者需要回查病历时放入 Excel，并在变量说明中标记 `review_only`。CSV 使用项目内部编号，与 Excel 对应。
 - 用户只要其中一种时只给一种。仅供查看的简单整理只给 Excel。
 - 不按类别、年份、处理步骤或变量来源拆成多个 CSV。只有每行代表的对象不同（如一行一名患者与一行一次检验），合并会使记录重复或丢失信息时，才另设一份，并向用户说明每份的一行代表什么。
-- 样本量、缺失和异常等核对结果直接在回复中说明；用户要求留存时作为工作表并入同一个 Excel，不另存 CSV。需要用户逐条决定的异常记录也放入该 Excel 的一张工作表。
+- 样本量、缺失和异常等核对结果直接在回复中说明；用户要求留存时通过 `extra` 作为工作表并入同一个 Excel，不另存 CSV。需要用户逐条决定的异常记录也放入该 Excel 的一张工作表。
 
 ## 2. 研究者审阅的 Excel
 
@@ -28,13 +29,13 @@
 
 ## 3. 生成方法
 
-R 用 `r-biostats/scripts/research_data.R`，Python 用 `python-biostats/scripts/research_data.py`；新项目已复制到 `02_code/vendored/`。整理脚本准备数据和变量说明，调用一次 `write_research_data()`，即写出两份文件。变量说明每行一个变量，包含 `name`（英文列名）、`label`（中文名）、`group`（类别）、`unit`（单位）、`note`（说明）；需要拆分数据表时加 `sheet`（工作表名）。变量说明写在整理脚本中，不另存文件。
+R 用 `r-biostats/scripts/research_data.R`，Python 用 `python-biostats/scripts/research_data.py`；新项目已复制到 `02_code/vendored/`。整理脚本准备数据和变量说明，调用一次 `write_research_data()`，即写出两份文件。变量说明每行一个变量，包含 `name`（英文列名）、`label`（中文名）、`group`（类别）、`unit`（单位）、`note`（说明）；需要拆分数据表时加 `sheet`（工作表名）；只供研究者查看的变量加 `review_only`。变量说明写在整理脚本中，不另存文件。
 
 ```r
 write_research_data(data_neat, dictionary, "results/derived/infection_episodes_v1", keys = c("patient_id", "episode"))
 ```
 
-编号用文本类型传入，以保留前导零。函数按名称核对数据与变量说明，缺少说明、名称重复时停止。
+编号用文本类型传入，以保留前导零；程序读取 CSV 时也把编号指定为文本。函数按名称核对数据与变量说明，缺少说明、名称重复时停止。
 
 ## 4. 中间文件
 
