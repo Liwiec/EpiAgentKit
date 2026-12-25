@@ -1092,6 +1092,8 @@ def validate_journal_flow(
     suggestions: list[str] = []
     canvases = 0
     flow_nodes = 0
+    node_ids: dict[str, str] = {}
+    connected: set[str] = set()
     main_centers: dict[str, set[float]] = defaultdict(set)
     size_groups: dict[str, list[tuple[float, float, str]]] = defaultdict(list)
     styles: dict[str, set[tuple[str | None, ...]]] = defaultdict(set)
@@ -1148,6 +1150,11 @@ def validate_journal_flow(
                 continue
 
             flow_nodes += 1
+            node_id = element.get("data-node-id")
+            if node_id:
+                node_ids[node_id] = label
+            else:
+                problems.append(f"flow node lacks data-node-id: {label}")
             layer = element.get("data-layer")
             if not layer:
                 problems.append(f"flow node lacks data-layer: {label}")
@@ -1170,6 +1177,9 @@ def validate_journal_flow(
 
         if role == "connector":
             styles["connectors"].add((color(prop(element, "stroke")),))
+            connected.update(
+                end for end in (element.get("data-source"), element.get("data-target")) if end
+            )
             stroke_width = number(prop(element, "stroke-width"))
             if stroke_width is None or not 1.0 <= stroke_width <= 2.5:
                 problems.append(f"connector width must be 1 to 2.5 px on {label}")
@@ -1188,6 +1198,10 @@ def validate_journal_flow(
         )
     if flow_nodes == 0:
         problems.append("journal-flow profile requires at least one flow node")
+    if flow_nodes > 1:
+        for node_id, label in node_ids.items():
+            if node_id not in connected:
+                problems.append(f"flow node has no connector to or from it: {label}")
     for layer, centers in main_centers.items():
         if len(centers) > 1:
             problems.append(

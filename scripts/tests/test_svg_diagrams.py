@@ -192,6 +192,28 @@ class SvgDiagramValidatorTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(message, result.stderr)
 
+    def test_flow_box_without_any_connector_fails(self) -> None:
+        text = (ASSETS / "classic.svg").read_text(encoding="utf-8")
+        kept = [
+            line for line in text.splitlines()
+            if not ('data-role="connector"' in line and 'data-target="analysis"' in line)
+        ]
+        self.assertLess(len(kept), len(text.splitlines()))
+        one_missing = "\n".join(kept)
+        none_left = "\n".join(
+            line for line in kept if 'data-role="connector"' not in line
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            svg = Path(directory) / "missing-arrow.svg"
+            svg.write_text(none_left, encoding="utf-8")
+            result = self.run_validator(svg, "--profile", "journal-flow")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("has no connector to or from it", result.stderr)
+            # A box still joined by another line is not reported.
+            svg.write_text(one_missing, encoding="utf-8")
+            result = self.run_validator(svg, "--profile", "journal-flow")
+            self.assertNotIn("> analysis", result.stderr)
+
     def test_text_crowding_its_box_edge_fails(self) -> None:
         for name, old, new in (
             ("classic", ">n=251，32%<", ">短疗程组共 251 人，占全部纳入患者的 32%<"),
